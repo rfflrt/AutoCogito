@@ -1,4 +1,4 @@
-import { db, writeMentions } from "./db";
+import { db, ensureDailyBackup, preImportBackup, writeMentions } from "./db";
 import { addDays, daysBetween, parseYmd, today } from "./dates";
 import { parse } from "./parser";
 
@@ -29,6 +29,7 @@ export interface MetricDef {
 /* ------------------------------------------------------------------ write */
 
 export function saveEntry(input: { id?: number; date: string; body: string }): number {
+  ensureDailyBackup();
   const d = db();
   const p = parse(input.body);
   const tx = d.transaction(() => {
@@ -75,6 +76,7 @@ export function saveEntry(input: { id?: number; date: string; body: string }): n
 }
 
 export function deleteEntry(id: number) {
+  ensureDailyBackup();
   const d = db();
   d.transaction(() => {
     d.prepare("DELETE FROM entries WHERE id=?").run(id);
@@ -516,6 +518,8 @@ export function exportMarkdown(): string {
 }
 
 export function importAll(data: ReturnType<typeof exportAll>, mode: "merge" | "replace") {
+  ensureDailyBackup();
+  if (mode === "replace") preImportBackup();
   const d = db();
   d.transaction(() => {
     if (mode === "replace") {

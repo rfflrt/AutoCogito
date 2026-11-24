@@ -4,6 +4,7 @@ import "./globals.css";
 import { Sidebar } from "@/components/hud/Sidebar";
 import { TopBar } from "@/components/hud/TopBar";
 import { CommandPalette } from "@/components/hud/CommandPalette";
+import { Shortcuts } from "@/components/hud/Shortcuts";
 import { totals } from "@/lib/repo";
 
 const barlowCond = Barlow_Condensed({ variable: "--font-barlow-cond", subsets: ["latin"], weight: ["500", "600", "700", "800"] });
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </div>
         </div>
         <CommandPalette />
+        <Shortcuts />
       </body>
     </html>
   );

@@ -42,6 +42,7 @@ export function Sidebar({ records, since }: { records: number; since: string | n
         className="sys mx-2.5 mt-auto flex items-center gap-3 border border-line-strong px-3 py-3 text-left text-[11px] text-ink hover:border-sig"
       >
         <span>⌘ K</span> Command
+        <span className="ml-auto text-ink-3" title="Press ? for all shortcuts">?</span>
       </button>
 
       <dl className="sys mx-2.5 mt-6 grid grid-cols-[auto_auto_1fr] gap-x-2 text-[10px] leading-[1.5] text-ink-3">

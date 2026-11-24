@@ -97,7 +97,7 @@ export function ImportBox() {
   const [mode, setMode] = useState<"merge" | "replace">("merge");
   const [msg, setMsg] = useState("");
   const onFile = async (f: File) => {
-    if (mode === "replace" && !confirm("Replace ALL current data with this file? This cannot be undone. Make a backup first.")) return;
+    if (mode === "replace" && !confirm("Replace ALL current data with this file? A snapshot of your current diary is saved first, in the backups folder.")) return;
     setMsg("Importing…");
     const res = await fetch(`/api/import?mode=${mode}`, { method: "POST", headers: { "content-type": "application/json" }, body: await f.text() });
     const j = await res.json();

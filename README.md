@@ -79,23 +79,43 @@ Metrics, habits and mood work at the **day** level, not per paragraph. "Mood tog
 Anywhere in the text. A common habit is a last "data line" for the numbers, but nothing requires it. The editor's sliders, number fields and habit buttons simply add or update tokens in your text for you.
 
 ### Editor helpers
-- Tokens are coloured as you type: people red, places blue, tags amber, metrics green, habits violet.
+- An optional title field sits above the text. It is saved as a `# Title` first line; entries without one use their first sentence as the title.
+- Tokens are coloured as you type: people green, places amber, topics coral, metrics and habits pale green.
 - Typing `@`, `!` or `#` suggests names you've used before. Use ↑ ↓, then Enter or Tab, to insert one.
-- `Ctrl+S` saves. `Ctrl+K` opens the command palette from any page.
-- Unsaved new entries are kept as a draft in your browser until you save.
+- Sliders, number fields and habit toggles write the matching tokens into your text.
+- Unsaved new entries are kept as a draft in your browser until you commit them.
+
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| `G` then `D` `W` `T` `C` `S` `P` `L` `M` `I` `G` `Y` `,` | Go to Dashboard, Write, Timeline, Calendar, Search, People, Places, Metrics, Insights, Graph, Year review, Settings |
+| `N` | New entry |
+| `/` | Search |
+| `Ctrl+K` | Command palette |
+| `Ctrl+S` | Commit the entry (in Write) |
+| `?` | Show all shortcuts |
+
+Shortcuts are ignored while you type in a field.
 
 ## Pages
 
-- **Dashboard**: streaks, pinned metrics with sparklines, a year heatmap (activity or mood), top insights, who and where you've been lately, people to reconnect with, a habit grid, and "on this day" / flashback.
-- **Write**: the editor.
-- **Timeline / Calendar**: browse entries by month, or day by day, filtered by person, place, tag or date.
-- **Search**: full-text search (SQLite FTS5; ignores accents, matches word prefixes) plus filters.
-- **People / Places**: profiles with mention counts, first and last seen, mood together, who they show up with, notes, and a map (click to pin a place).
-- **Metrics**: per-metric time series with a 7-day average, weekday pattern, correlation scatter between two metrics, habit completion and streaks.
-- **Insights**: automatic patterns, such as metrics that move together, yesterday-to-today effects, habits, people, places and weekdays versus mood. These are associations, not causes.
-- **Graph**: a force-directed network of the people and places that appear together.
-- **Year review**: totals, year in pixels, top people, places and topics, best month, peak day.
-- **Settings**: metric definitions, export as JSON or Markdown, `.db` backup, JSON import (merge or replace).
+- **Dashboard**: today's date, log streak and time left to log today; the MAGI tri-core assessment (Mind, Body, Bonds each vote approve, hold or reject on the last 7 days against your 30-day baseline); a sync monitor of mood, energy, sleep and stress; today's entries; habit compliance; a memory from the archive.
+- **Write**: the editor, with detected entities, ratings, numbers and habit check beside it.
+- **Timeline / Calendar**: entries by month, or a mood-tinted month grid with the selected day and a month summary.
+- **Search**: full-text search (SQLite FTS5; ignores accents, matches word prefixes) with person, place, topic and date filters.
+- **People / Places**: an index with mention counts and 6-month signals, and a file for each one: mentions or visits per month, who and where they go with, shared topics, mood together, notes. Places have a schematic map (no network) and an optional street map for pinning.
+- **Metrics**: a card per metric with its baseline, a detail view with daily values, weekday pattern and a scatter against another metric, and 60-day habit telemetry with streaks.
+- **Insights**: sleep vs next-day mood, yesterday-to-today effects, habits, people, places, topics and weekdays versus mood, a correlation matrix, mood distribution, social battery, 30-day momentum, best and worst days with what they share, habit × weekday, writing and streaks, and a ranked log of every pattern found. These are associations, not causes.
+- **Graph**: the network of people, places and topics that share paragraphs.
+- **Year review**: days logged, a 365-day mood matrix, mood by month, highlights, top people, places and topics, habits kept.
+- **Settings**: metric definitions, MAGI rules, import, export, backups.
+
+## Privacy and safety
+
+- **Local only.** `npm run dev` and `npm start` listen on `127.0.0.1`, so other machines on your network cannot reach the diary. A request guard (`middleware.ts`) also refuses requests addressed to any other host name (which blocks DNS-rebinding attacks) and refuses writes sent by other websites. To allow an extra host name you trust, set `AUTOCOGITO_HOSTS=name1,name2`.
+- **Automatic backups.** Before the first change of each day, a snapshot of the diary is written to `data/backups/` (the last 14 are kept). A replace-all import always takes an extra snapshot first (the last 5 are kept). To restore, stop the app and copy a snapshot over `data/diary.db`. Set `AUTOCOGITO_NO_BACKUP=1` to turn this off.
+- The only network request the app ever makes is for map tiles, when you open the street map on Places or pin a place.
 
 ## Stack
 

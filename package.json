@@ -3,11 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
+    "dev": "next dev --turbopack -H 127.0.0.1",
     "build": "next build --turbopack",
-    "start": "next start",
+    "start": "next start -H 127.0.0.1",
     "lint": "eslint",
-    "dev:demo": "DIARY_DB=data/demo.db next dev --turbopack",
+    "dev:demo": "DIARY_DB=data/demo.db next dev --turbopack -H 127.0.0.1",
     "seed:demo": "DIARY_DB=data/demo.db tsx scripts/seed-demo.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

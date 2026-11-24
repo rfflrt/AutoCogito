@@ -172,3 +172,57 @@ export function db(): Database.Database {
   if (!g.__autocogitoDb) g.__autocogitoDb = open();
   return g.__autocogitoDb;
 }
+
+/* ------------------------------------------------------------- backups */
+
+export const BACKUP_DIR = path.join(path.dirname(DB_PATH), "backups");
+const BASE = path.basename(DB_PATH, path.extname(DB_PATH));
+const KEEP_DAILY = 14;
+const KEEP_PRE_IMPORT = 5;
+
+const ymdLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+function prune(prefix: string, keep: number) {
+  const files = fs.readdirSync(BACKUP_DIR).filter((f) => f.startsWith(prefix) && f.endsWith(".db")).sort();
+  for (const f of files.slice(0, Math.max(0, files.length - keep))) fs.rmSync(path.join(BACKUP_DIR, f), { force: true });
+}
+
+/**
+ * Snapshot the diary once per day, before the first change of that day, so a bad edit or import
+ * can always be rolled back to the start of the day. Synchronous copy via VACUUM INTO: consistent
+ * and finished before the write that triggered it.
+ */
+export function ensureDailyBackup() {
+  if (process.env.AUTOCOGITO_NO_BACKUP) return;
+  try {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const target = path.join(BACKUP_DIR, `${BASE}-${ymdLocal()}.db`);
+    if (fs.existsSync(target)) return;
+    db().prepare("VACUUM INTO ?").run(target);
+    prune(`${BASE}-2`, KEEP_DAILY);
+  } catch (e) {
+    console.error("[autocogito] daily backup failed:", e);
+  }
+}
+
+/** Snapshot taken right before a destructive import. Throws if it cannot be made. */
+export function preImportBackup(): string {
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const target = path.join(BACKUP_DIR, `${BASE}-pre-import-${stamp}.db`);
+  db().prepare("VACUUM INTO ?").run(target);
+  prune(`${BASE}-pre-import-`, KEEP_PRE_IMPORT);
+  return target;
+}
+
+export function listBackups(): { file: string; size: number; kind: "daily" | "pre-import" }[] {
+  if (!fs.existsSync(BACKUP_DIR)) return [];
+  return fs.readdirSync(BACKUP_DIR)
+    .filter((f) => f.startsWith(`${BASE}-`) && f.endsWith(".db"))
+    .sort()
+    .reverse()
+    .map((f) => ({ file: f, size: fs.statSync(path.join(BACKUP_DIR, f)).size, kind: f.includes("pre-import") ? "pre-import" as const : "daily" as const }));
+}

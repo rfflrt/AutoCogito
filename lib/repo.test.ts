@@ -68,3 +68,25 @@ describe("migration", () => {
     expect(repo.personDetail("ana")!.withPeople.map((p) => p.key)).toEqual(["rui"]);
   });
 });
+
+describe("backups", () => {
+  it("takes one daily snapshot and a snapshot before replace-all imports", async () => {
+    const { listBackups } = await import("./db");
+    // saveEntry in beforeAll already triggered today's snapshot
+    const daily = listBackups().filter((b) => b.kind === "daily");
+    expect(daily).toHaveLength(1);
+    repo.saveEntry({ date: "2026-01-12", body: "Another day." });
+    expect(listBackups().filter((b) => b.kind === "daily")).toHaveLength(1);
+
+    const before = repo.totals().entries;
+    repo.importAll({ ...repo.exportAll(), entries: [{ date: "2026-02-01", body: "Only this." }] } as ReturnType<typeof repo.exportAll>, "replace");
+    expect(repo.totals().entries).toBe(1);
+    const pre = listBackups().filter((b) => b.kind === "pre-import");
+    expect(pre).toHaveLength(1);
+    // the snapshot holds the diary as it was before the import
+    const Database = (await import("better-sqlite3")).default;
+    const snap = new Database(path.join(dir, "backups", pre[0].file), { readonly: true });
+    expect((snap.prepare("SELECT count(*) n FROM entries").get() as { n: number }).n).toBe(before);
+    snap.close();
+  });
+});

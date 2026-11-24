@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { PageHeader, Panel } from "@/components/hud/Panel";
 import { metricDefsInUse, totals } from "@/lib/repo";
-import { DB_PATH } from "@/lib/db";
+import { BACKUP_DIR, DB_PATH, listBackups } from "@/lib/db";
 import { MetricEditor, ImportBox } from "./SettingsClient";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +18,9 @@ function dbSize(): string {
 export default async function SettingsPage() {
   const defs = metricDefsInUse();
   const tot = totals();
+  const backups = listBackups();
+  const daily = backups.filter((b) => b.kind === "daily");
+  const lastDaily = daily[0]?.file.match(/(\d{4}-\d{2}-\d{2})\.db$/)?.[1];
 
   return (
     <>
@@ -57,11 +60,16 @@ export default async function SettingsPage() {
         <Panel n={5} title="Backup">
           <h3 className="disp text-[26px] text-ink">Your recovery point.</h3>
           <dl className="sys mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[10px] text-ink">
-            <dt>Local disk</dt><dd>/ {dbSize()}</dd>
-            <dt>Format</dt><dd>/ SQLite .db</dd>
+            <dt>Auto daily</dt><dd className="text-data">/ On · keeps 14</dd>
+            <dt>Last snapshot</dt><dd>/ {lastDaily ?? "none yet"}</dd>
+            <dt>Snapshots</dt><dd>/ {daily.length} daily{backups.length > daily.length && <> · {backups.length - daily.length} pre-import</>}</dd>
+            <dt>Diary size</dt><dd>/ {dbSize()}</dd>
           </dl>
-          <p className="mt-2 text-[12px] leading-relaxed text-ink-2">A byte-for-byte copy of your diary file.</p>
-          <a href="/api/backup" className="hud-link mt-6 inline-block">Back up now →</a>
+          <p className="mt-3 text-[11px] leading-relaxed text-ink-2">
+            Taken before the first change each day, and before any replace-all import. To restore, copy a snapshot over your diary file while the app is stopped.
+          </p>
+          <p className="mt-2 break-all text-[10px] text-ink-3">{BACKUP_DIR}</p>
+          <a href="/api/backup" className="hud-link mt-4 inline-block">Download a copy now →</a>
         </Panel>
       </div>
 

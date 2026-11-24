@@ -17,7 +17,8 @@ export function entryTitle(body: string): { title: string; rest: string } {
   const h = first.match(HEADING);
   if (h) return { title: h[1].trim(), rest: trimmed.slice(first.length).trim() };
 
-  const m = trimmed.match(/^[^\n.!?]*[.!?]?/);
+  // a sentence ends at . ! ? followed by space or end; "!Cafe" or "7.5" keep going
+  const m = trimmed.match(/^(?:[^\n.!?]|[.!?](?=[^\s]))*[.!?]?/);
   const sentence = (m?.[0] ?? first).trim();
   let title = sentence
     .replace(/(^|\s)[@!#]([\p{L}\p{N}_-]+)/gu, (_, sp, name) => `${sp}${name.replace(/[-_]/g, " ")}`)

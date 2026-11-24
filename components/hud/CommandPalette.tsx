@@ -134,7 +134,10 @@ export function CommandPalette() {
                         <span className="block truncate text-[17px]">{r.label}</span>
                         {r.sub && <span className={`block truncate text-[11px] ${i === sel ? "text-[#0b100c]/70" : "text-ink-3"}`}>{r.sub}</span>}
                       </span>
-                      {i === sel && <CornerDownLeft size={14} />}
+                      {(() => {
+                        const nk = r.group === "Jump" ? NAV.find((n) => n.href === r.href)?.key : undefined;
+                        return nk ? <span className={`sys text-[10px] ${i === sel ? "" : "text-ink-3"}`}>G {nk.toUpperCase()}</span> : i === sel ? <CornerDownLeft size={14} /> : null;
+                      })()}
                     </button>
                   </div>
                 );
