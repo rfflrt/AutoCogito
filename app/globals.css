@@ -22,8 +22,8 @@
 
   /* text */
   --color-ink: #e8eeff;
-  --color-ink-2: #9cabcc;
-  --color-ink-3: #5d6b8f;
+  --color-ink-2: #a9b6d4;
+  --color-ink-3: #6f7da3;
 
   /* token colors in diary text */
   --color-tok-person: #ff6b7d;
@@ -58,7 +58,8 @@ body {
 
 body {
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 17px;
+  line-height: 1.55;
   min-height: 100vh;
   background:
     radial-gradient(1100px 700px at 85% -15%, rgb(40 90 220 / 0.16), transparent 65%),
@@ -129,28 +130,6 @@ body::before {
   background: linear-gradient(180deg, rgb(12 20 42 / 0.92), rgb(8 12 26 / 0.92));
   border: 1px solid var(--color-line);
 }
-/* red notch, top-right */
-.hud-panel::after {
-  content: "";
-  position: absolute;
-  top: -1px;
-  right: -1px;
-  width: var(--notch);
-  height: var(--notch);
-  background: linear-gradient(225deg, var(--color-neon) 50%, transparent 50%);
-  pointer-events: none;
-}
-/* blue tick, bottom-left */
-.hud-panel::before {
-  content: "";
-  position: absolute;
-  bottom: -1px;
-  left: -1px;
-  width: 22px;
-  height: 3px;
-  background: var(--color-blue);
-  pointer-events: none;
-}
 
 /* panel header bar */
 .hud-head {
@@ -192,11 +171,13 @@ body::before {
 
 .hud-label {
   font-family: var(--font-cond);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-2);
+}
+.hud-label::first-letter {
   text-transform: uppercase;
-  color: var(--color-ink-3);
 }
 
 /* ------------------------------------------------------------ controls */
@@ -227,9 +208,8 @@ body::before {
   padding: 0.45rem 1.1rem;
   font-family: var(--font-cond);
   font-weight: 700;
-  font-size: 13px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 15px;
+  letter-spacing: 0.06em;
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
   transition: filter 0.12s, background 0.12s;
   cursor: pointer;

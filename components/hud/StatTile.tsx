@@ -26,7 +26,7 @@ export function StatTile({
   spark?: number[]; href?: string; sub?: string;
 }) {
   const body = (
-    <div className="hud-panel h-full p-4 pb-7 transition-colors hover:border-line-strong">
+    <div className="hud-panel h-full p-4 transition-colors hover:border-line-strong">
       <div className="hud-label !text-blue">{label}</div>
       <div className="mt-2 flex items-end justify-between gap-2">
         <div>
@@ -44,7 +44,6 @@ export function StatTile({
           <span className="text-ink-3">{sub ?? ""}</span>
         )}
       </div>
-      <div className="hud-ticks absolute inset-x-4 bottom-1.5 h-2 opacity-60" aria-hidden />
     </div>
   );
   return href ? <Link href={href} className="block">{body}</Link> : body;

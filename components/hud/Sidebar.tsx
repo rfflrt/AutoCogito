@@ -13,7 +13,7 @@ export function Sidebar() {
         <Mark />
       </Link>
       <nav className="flex flex-1 flex-col items-stretch gap-0.5 py-3" aria-label="Main">
-        {NAV.map(({ href, label, icon: Icon, code }) => {
+        {NAV.map(({ href, label, icon: Icon }) => {
           const active = href === "/" ? path === "/" : path.startsWith(href);
           return (
             <Link
@@ -26,11 +26,10 @@ export function Sidebar() {
               }`}
             >
               {active && <span className="absolute inset-y-1 left-0 w-[3px] bg-neon" />}
-              <Icon size={18} strokeWidth={active ? 2.2 : 1.6} />
-              <span className={`font-cond text-[9px] font-bold tracking-[0.15em] ${active ? "text-neon" : "text-ink-3"}`}>{code}</span>
+              <Icon size={20} strokeWidth={active ? 2.2 : 1.6} />
               {/* flyout label */}
-              <span className="pointer-events-none absolute left-full top-1/2 ml-2 -translate-y-1/2 whitespace-nowrap border border-line-strong bg-panel px-3 py-1 font-cond text-xs font-semibold uppercase tracking-[0.16em] text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                <span className="mr-2 text-neon">{code}</span>{label}
+              <span className="pointer-events-none absolute left-full top-1/2 ml-2 -translate-y-1/2 whitespace-nowrap border border-line-strong bg-panel px-3 py-1 font-cond text-sm font-semibold tracking-wide text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                {label}
               </span>
             </Link>
           );
