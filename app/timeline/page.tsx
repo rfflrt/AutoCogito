@@ -71,8 +71,8 @@ export default async function Timeline({ searchParams }: { searchParams: Promise
               <div key={e.id}>
                 {header && (
                   <div className="-ml-5 mb-2 mt-6 flex items-center gap-3 first:mt-0">
-                    <span className="h-2 w-2 -translate-x-[4.5px] rounded-full bg-neon shadow-[0_0_8px_var(--color-neon)]" />
-                    <span className="font-display text-sm tracking-[0.2em] text-ink-2">{MONTHS[d.getMonth()].toUpperCase()} {d.getFullYear()}</span>
+                    <span className="h-2 w-2 -translate-x-[4.5px] rounded-full bg-neon" />
+                    <span className="font-display text-lg font-extrabold tracking-wide text-ink">{MONTHS[d.getMonth()].toUpperCase()} {d.getFullYear()}</span>
                   </div>
                 )}
                 <EntryCard entry={e} />

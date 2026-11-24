@@ -6,8 +6,8 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
     <div
-      className="flex shrink-0 items-center justify-center rounded-full border font-display text-xs font-bold"
-      style={{ width: size, height: size, borderColor: `hsl(${h} 80% 60% / 0.6)`, color: `hsl(${h} 85% 72%)`, background: `hsl(${h} 70% 40% / 0.12)`, boxShadow: `0 0 14px hsl(${h} 80% 60% / 0.2)` }}
+      className="flex shrink-0 items-center justify-center border font-cond text-sm font-bold"
+      style={{ width: size, height: size, borderColor: `hsl(${h} 45% 55% / 0.7)`, color: `hsl(${h} 55% 72%)`, background: `hsl(${h} 40% 30% / 0.15)` }}
     >
       {initials}
     </div>

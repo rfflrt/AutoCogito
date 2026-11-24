@@ -26,8 +26,8 @@ const PROMPTS = [
 ];
 
 const tokCls: Record<Token["type"], string> = {
-  person: "text-tok-person bg-tok-person/10 rounded-sm",
-  place: "text-tok-place bg-tok-place/10 rounded-sm",
+  person: "text-tok-person bg-tok-person/10",
+  place: "text-tok-place bg-tok-place/10",
   tag: "text-tok-tag",
   metric: "text-tok-metric",
   habit: "text-tok-habit",
@@ -203,7 +203,7 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
           </>
         }
       />
-      {error && <div className="mb-3 rounded border border-bad/40 bg-bad/10 px-3 py-2 font-mono text-xs text-bad">{error}</div>}
+      {error && <div className="mb-3 border border-bad/40 bg-bad/10 px-3 py-2 font-mono text-xs text-bad">{error}</div>}
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
         <div className="space-y-4">
@@ -232,7 +232,7 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
                 className={`relative block w-full resize-none bg-transparent ${editorFont} ${editorPad} text-transparent caret-neon outline-none placeholder:text-ink-3 selection:bg-neon/25 selection:text-transparent`}
               />
               {ac && acPos && (
-                <div className="absolute z-20 w-60 overflow-hidden rounded-[3px] border border-line-strong bg-panel shadow-[0_0_30px_rgb(34_211_238/0.2)]" style={{ top: acPos.top, left: Math.max(8, acPos.left) }}>
+                <div className="absolute z-20 w-60 overflow-hidden rounded-none border border-line-strong bg-panel" style={{ top: acPos.top, left: Math.max(8, acPos.left) }}>
                   {ac.items.map((it, i) => (
                     <button
                       key={it.key}

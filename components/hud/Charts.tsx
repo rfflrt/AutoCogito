@@ -19,7 +19,7 @@ function Tip({ active, payload, label, unit, labelFmt }: {
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-[3px] border border-line-strong bg-panel/95 px-3 py-2 font-mono text-xs shadow-[0_0_20px_rgb(34_211_238/0.15)]">
+    <div className="rounded-none border border-line-strong bg-panel/95 px-3 py-2 font-mono text-xs">
       <div className="mb-1 text-ink-3">{labelFmt ? labelFmt(String(label)) : label}</div>
       {payload.filter((p) => p.value !== null && p.value !== undefined).map((p) => (
         <div key={p.dataKey} className="flex items-center gap-2 text-ink">
@@ -74,9 +74,9 @@ export function TimeSeries({
           <YAxis domain={domain ?? ["auto", "auto"]} width={44} {...axisProps} tickFormatter={(v) => fmtNum(v, 0)} />
           <Tooltip content={<Tip unit={unit} />} cursor={{ stroke: "var(--color-ink-3)", strokeDasharray: "3 3" }} />
           <Area type="monotone" dataKey="value" name={name} stroke={`${color}99`} strokeWidth={1} fill={`url(#g-${color.slice(1)})`}
-            dot={false} activeDot={{ r: 4, stroke: "#070b14", strokeWidth: 2 }} isAnimationActive={false} />
+            dot={false} activeDot={{ r: 4, stroke: "#0a0a0a", strokeWidth: 2 }} isAnimationActive={false} />
           <Line type="monotone" dataKey="avg" name="7-day avg" stroke={color} strokeWidth={2} dot={false}
-            activeDot={{ r: 4, stroke: "#070b14", strokeWidth: 2 }} style={{ filter: `drop-shadow(0 0 4px ${color})` }} isAnimationActive={false} />
+            activeDot={{ r: 4, stroke: "#0a0a0a", strokeWidth: 2 }} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>
@@ -98,7 +98,7 @@ export function Bars({
         <CartesianGrid stroke={GRID} vertical={false} />
         <XAxis dataKey="label" {...axisProps} tickFormatter={labelFmt} minTickGap={8} />
         <YAxis width={44} {...axisProps} allowDecimals={false} tickFormatter={(v) => fmtNum(v, 0)} />
-        <Tooltip content={<Tip unit={unit} labelFmt={labelFmt} />} cursor={{ fill: "rgba(34,211,238,0.06)" }} />
+        <Tooltip content={<Tip unit={unit} labelFmt={labelFmt} />} cursor={{ fill: "rgba(255,122,26,0.06)" }} />
         <Bar dataKey="value" name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
@@ -123,7 +123,7 @@ export function Scatterplot({
             if (!active || !payload?.length) return null;
             const p = payload[0].payload as { date: string; x: number; y: number };
             return (
-              <div className="rounded-[3px] border border-line-strong bg-panel/95 px-3 py-2 font-mono text-xs">
+              <div className="rounded-none border border-line-strong bg-panel/95 px-3 py-2 font-mono text-xs">
                 <div className="text-ink-3">{p.date}</div>
                 <div className="text-ink">{xLabel}: {fmtNum(p.x)}</div>
                 <div className="text-ink">{yLabel}: {fmtNum(p.y)}</div>
@@ -131,7 +131,7 @@ export function Scatterplot({
             );
           }}
         />
-        <Scatter data={points} fill={VIZ[0]} fillOpacity={0.7} stroke="#070b14" strokeWidth={1} isAnimationActive={false} />
+        <Scatter data={points} fill={VIZ[0]} fillOpacity={0.7} stroke="#0a0a0a" strokeWidth={1} isAnimationActive={false} />
       </ScatterChart>
     </ResponsiveContainer>
   );
@@ -144,10 +144,10 @@ export function MiniArea({ data, color = VIZ[0], height = 120, unit }: { data: {
       <AreaChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: -18 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
         <XAxis dataKey="label" {...axisProps} />
-        <YAxis width={40} {...axisProps} domain={["auto", "auto"]} allowDecimals={false} />
+        <YAxis width={40} {...axisProps} domain={["dataMin - 0.5", "dataMax + 0.5"]} allowDecimals={false} tickFormatter={(v) => fmtNum(v, 0)} />
         <Tooltip content={<Tip unit={unit} />} cursor={{ stroke: AXIS, strokeDasharray: "3 3" }} />
         <Area type="monotone" dataKey="value" name="Avg" stroke={color} strokeWidth={2} fill={color} fillOpacity={0.12}
-          dot={{ r: 3, fill: color, stroke: "#070b14", strokeWidth: 2 }} isAnimationActive={false} />
+          dot={{ r: 3, fill: color, stroke: "#0a0a0a", strokeWidth: 2 }} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   );

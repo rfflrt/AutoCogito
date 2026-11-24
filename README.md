@@ -1,6 +1,6 @@
 # AutoCogto
 
-A personal diary and life-metrics HUD. You write your days in free text and tag as you go. AutoCogto pulls out the people, places, topics, metrics and habits in each entry, then turns them into dashboards, search, maps, a relationship graph, automatic insights and a yearly review.
+A personal diary and life-metrics console. You write your days in free text and tag as you go. AutoCogto pulls out the people, places, topics, metrics and habits in each entry, then turns them into dashboards, search, maps, a relationship graph, automatic insights and a yearly review.
 
 Everything runs locally. Your diary is a single SQLite file on your machine and is never committed or sent anywhere.
 
@@ -18,25 +18,56 @@ npm run seed:demo      # creates data/demo.db (never touches diary.db)
 npm run dev:demo       # http://localhost:3000 running on the demo data
 ```
 
-## Writing syntax
+## How tags work
+
+You write normally. When you save, AutoCogto scans the text for five kinds of token, links them to the entry, and leaves the text itself exactly as you wrote it.
 
 ```
 Had lunch with @Ana and @João-Silva at !Cafe-Luso. #work #food
 
-mood:8 energy:6 sleep:7.5h steps:9200 spent:12,50 [x]meditate [ ]read
+mood:8 energy:6 sleep:7.5h steps:9200 spent:12,50 workout:run [x]meditate [ ]read
 ```
 
-| Token          | Meaning                                   |
-| -------------- | ----------------------------------------- |
-| `@Name`        | person (`-` for spaces: `@João-Silva`)    |
-| `!Place`       | place                                     |
-| `#tag`         | topic                                     |
-| `key:value`    | metric: numeric (`sleep:7.5h`) or text (`workout:run`) |
-| `[x]habit`     | habit done · `[ ]habit` = missed          |
+| Token       | What it creates | Example | Notes |
+| ----------- | --------------- | ------- | ----- |
+| `@Name`     | a **person**    | `@Ana`, `@João-Silva` | `-` or `_` stand in for spaces, so `@João-Silva` shows as "João Silva". |
+| `!Place`    | a **place**     | `!Home`, `!Cafe-Luso` | Same naming rules as people. Pin it on the map from the place's page. |
+| `#tag`      | a **topic**     | `#work`, `#side-project` | Always stored in lowercase. |
+| `key:value` | a **metric** value | `mood:8`, `sleep:7.5h`, `workout:run` | Numbers become numeric metrics. A word becomes a text metric. |
+| `[x]name`   | a **habit**, done | `[x]meditate` | `[ ]name` (with a space) means you skipped it that day. |
 
-Any new `key:value` creates a metric automatically. You can change labels, units, ranges, rating sliders and which metrics are pinned in **Settings**.
+### The rules
 
-The editor highlights tokens as you type, autocompletes `@`, `!` and `#`, and has sliders, number fields and habit toggles that write the tokens for you. Save with `Ctrl+S`. `Ctrl+K` opens the command palette from anywhere.
+**Names: people, places, tags and habits**
+- A name is letters (accents included), digits, `-` and `_`. It ends at the first space or punctuation mark, so `@Ana,` and `@Ana.` both mean Ana.
+- Matching ignores case. `@ana`, `@Ana` and `@ANA` are the same person, who keeps the spelling from their first mention.
+- A token only counts at the start of a word. That means `ana@mail.com`, `Great!` and `issue#4` are left alone.
+
+**Metrics: `key:value`**
+- The key is lowercase letters, digits and `_`, starting with a letter: `mood`, `sleepq`, `screen_time`.
+- The value has no space after the colon, so prose like `Note: …` is ignored. Times such as `10:30` and links such as `https://…` are ignored too.
+- Decimals can use a dot or a comma: `7.5` and `7,5` are the same.
+- You can add a unit after the number and it is ignored: `h`, `m`, `min`, `km`, `kg`, `l`, `ml`, `k`, `x`, `%`, `€`, `$`, `£`. So `sleep:7.5h` stores `7.5`.
+- A word instead of a number makes a text metric (`workout:run`, `weather:rain`). These are counted rather than charted.
+- The first time you use a new key, the metric is created automatically. Rename it, give it a unit or range, make it a slider ("rating"), or pin it to the dashboard in **Settings**.
+- If the same key appears twice in one entry, the last value wins.
+
+**Habits: `[x]name` / `[ ]name`**
+- `[x]` (or `[X]`) means done and `[ ]` means missed. If a habit isn't mentioned at all, that day counts as "not logged", not as missed.
+- The space after the bracket is optional: `[x] read` and `[x]read` both work.
+
+**Days and edits**
+- You can write several entries on the same day. For charts and insights, a day's metric is the average of that day's values.
+- Editing an entry re-scans it. If you remove the last mention of a person, place or tag, it disappears too, unless you added notes or pinned a location for it.
+
+**Where tokens can go**
+Anywhere in the text. A common habit is a last "data line" for the numbers, but nothing requires it. The editor's sliders, number fields and habit buttons simply add or update tokens in your text for you.
+
+### Editor helpers
+- Tokens are coloured as you type: people orange, places violet, tags yellow, metrics green, habits blue.
+- Typing `@`, `!` or `#` suggests names you've used before. Use ↑ ↓, then Enter or Tab, to insert one.
+- `Ctrl+S` saves. `Ctrl+K` opens the command palette from any page.
+- Unsaved new entries are kept as a draft in your browser until you save.
 
 ## Pages
 

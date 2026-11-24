@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Orbitron, Rajdhani } from "next/font/google";
+import { Barlow, Barlow_Condensed, JetBrains_Mono, Shippori_Mincho_B1 } from "next/font/google";
 import "./globals.css";
-import { Sidebar } from "@/components/hud/Sidebar";
+import { Header } from "@/components/hud/Header";
 import { CommandPalette } from "@/components/hud/CommandPalette";
-import { TopBar } from "@/components/hud/TopBar";
 
-const orbitron = Orbitron({ variable: "--font-orbitron", subsets: ["latin"] });
-const rajdhani = Rajdhani({ variable: "--font-rajdhani", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
+const serif = Shippori_Mincho_B1({ variable: "--font-serif", subsets: ["latin"], weight: ["800"] });
+const barlow = Barlow({ variable: "--font-barlow", subsets: ["latin"], weight: ["400", "500", "600"] });
+const barlowCond = Barlow_Condensed({ variable: "--font-barlow-cond", subsets: ["latin"], weight: ["500", "600", "700"] });
 const jbm = JetBrains_Mono({ variable: "--font-jbm", subsets: ["latin"] });
 
 export const metadata: Metadata = {
@@ -17,14 +17,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${orbitron.variable} ${rajdhani.variable} ${jbm.variable} antialiased`}>
-        <div className="relative z-10 flex min-h-screen">
-          <Sidebar />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <TopBar />
-            <main className="hud-boot mx-auto w-full max-w-[1400px] flex-1 px-4 pb-16 pt-4 md:px-8">{children}</main>
-          </div>
-        </div>
+      <body className={`${serif.variable} ${barlow.variable} ${barlowCond.variable} ${jbm.variable} antialiased`}>
+        <Header />
+        <main className="hud-boot mx-auto w-full max-w-[1400px] px-4 pb-16 pt-8 md:px-8">{children}</main>
         <CommandPalette />
       </body>
     </html>

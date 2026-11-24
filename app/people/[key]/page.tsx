@@ -60,7 +60,7 @@ export default async function PersonPage({ params }: { params: Promise<{ key: st
       </div>
 
       <div className="mb-3 mt-8 flex items-center">
-        <h2 className="font-display text-sm uppercase tracking-[0.2em] text-ink-2">Shared moments</h2>
+        <h2 className="font-cond text-sm font-semibold uppercase tracking-[0.2em] text-ink-2">Shared moments</h2>
         {total > 15 && <Link href={`/timeline?person=${encodeURIComponent(key)}`} className="hud-label ml-auto hover:text-neon">all {total} →</Link>}
       </div>
       <div className="space-y-3">{entries.map((e) => <EntryCard key={e.id} entry={e} />)}</div>

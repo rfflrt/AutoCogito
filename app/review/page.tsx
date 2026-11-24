@@ -35,7 +35,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         right={
           <div className="flex gap-1 font-mono text-xs">
             {(r.years.length ? r.years : [year]).map((y) => (
-              <Link key={y} href={`/review?year=${y}`} className={`rounded px-2 py-1 ${y === year ? "bg-neon/15 text-neon" : "text-ink-3 hover:text-ink"}`}>{y}</Link>
+              <Link key={y} href={`/review?year=${y}`} className={`px-2 py-1 font-cond text-[12px] font-semibold uppercase tracking-wider ${y === year ? "bg-neon text-black" : "text-ink-3 hover:text-ink"}`}>{y}</Link>
             ))}
           </div>
         }
@@ -48,7 +48,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
             {big.map((b, i) => (
               <div key={b.label} className="hud-panel hud-boot p-5" style={{ animationDelay: `${i * 60}ms` }}>
                 <div className="hud-label">{b.label}</div>
-                <div className="mt-2 font-display text-3xl font-bold text-ink hud-glow md:text-4xl">{b.value}</div>
+                <div className="mt-1 font-cond text-4xl font-semibold tabular-nums text-ink md:text-5xl">{b.value}</div>
                 {b.unit && <div className="font-mono text-xs text-ink-3">{b.unit}</div>}
               </div>
             ))}
@@ -111,7 +111,7 @@ function Ranked({ items, unit }: { items: { label: string; n: number; href: stri
       {items.map((it, i) => (
         <li key={it.href}>
           <Link href={it.href} className="flex items-baseline gap-3 hover:opacity-80">
-            <span className="w-5 font-display text-sm text-ink-3">{i + 1}</span>
+            <span className="w-5 font-cond text-sm font-semibold text-neon">{i + 1}</span>
             <span className={`flex-1 truncate text-lg font-semibold ${it.cls}`}>{it.label}</span>
             <span className="font-mono text-xs text-ink-3">{it.n} {unit}</span>
           </Link>

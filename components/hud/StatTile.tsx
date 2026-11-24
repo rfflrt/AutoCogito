@@ -13,7 +13,7 @@ export function Sparkline({ values, width = 120, height = 32, color = "var(--col
   return (
     <svg width={width} height={height} className="overflow-visible" aria-hidden>
       <path d={`${d}L${lx},${height}L2,${height}Z`} fill={color} opacity={0.08} />
-      <path d={d} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" style={{ filter: `drop-shadow(0 0 3px ${color})` }} />
+      <path d={d} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
       <circle cx={lx} cy={ly} r={2.5} fill={color} />
     </svg>
   );
@@ -30,7 +30,7 @@ export function StatTile({
       <div className="hud-label">{label}</div>
       <div className="mt-2 flex items-end justify-between gap-2">
         <div>
-          <span className="font-mono text-3xl font-semibold tabular-nums text-ink">{typeof value === "number" ? fmtNum(value) : value ?? "—"}</span>
+          <span className="font-cond text-4xl font-semibold leading-none tabular-nums text-ink">{typeof value === "number" ? fmtNum(value) : value ?? "—"}</span>
           {unit && <span className="ml-1 font-mono text-xs text-ink-3">{unit}</span>}
         </div>
         {spark && <Sparkline values={spark} width={90} height={30} />}

@@ -1,40 +1,45 @@
 @import "tailwindcss";
 
+/*
+ * AutoCogto theme — flat black, one hot orange accent, heavy serif titles,
+ * condensed labels. Inspired by late-90s anime command-centre interfaces.
+ */
 @theme {
-  --color-void: #04060b;
-  --color-surface: #070b14;
-  --color-panel: #0a1120;
-  --color-line: rgb(34 211 238 / 0.16);
-  --color-line-strong: rgb(34 211 238 / 0.4);
+  --color-void: #050505;
+  --color-surface: #0a0a0a;
+  --color-panel: #0e0e0e;
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 122 26 / 0.6);
 
   /* UI accents (chrome, not data) */
-  --color-neon: #22d3ee;
-  --color-neon-2: #e879f9;
-  --color-warn: #fbbf24;
-  --color-good: #4ade80;
-  --color-bad: #fb7185;
+  --color-neon: #ff7a1a;
+  --color-neon-2: #a98bff;
+  --color-warn: #ffb020;
+  --color-good: #5bd98a;
+  --color-bad: #ff4d4d;
 
   /* text */
-  --color-ink: #e6f1ff;
-  --color-ink-2: #9fb3c8;
-  --color-ink-3: #62778f;
+  --color-ink: #ece8df;
+  --color-ink-2: #a8a39a;
+  --color-ink-3: #6f6a62;
 
-  /* token colors in text */
-  --color-tok-person: #67e8f9;
-  --color-tok-place: #f0abfc;
-  --color-tok-tag: #fcd34d;
-  --color-tok-metric: #86efac;
-  --color-tok-habit: #a5b4fc;
+  /* token colors in diary text */
+  --color-tok-person: #ff9a4d;
+  --color-tok-place: #b69cff;
+  --color-tok-tag: #e9d27a;
+  --color-tok-metric: #7fdc9b;
+  --color-tok-habit: #7cc4ff;
 
-  /* validated categorical chart palette (dark surface #070b14) */
-  --color-viz-1: #0aa2c0;
-  --color-viz-2: #c97f0c;
-  --color-viz-3: #c650d9;
-  --color-viz-4: #3aa04a;
-  --color-viz-5: #5b6ff0;
+  /* validated categorical chart palette (dark surface #0a0a0a) */
+  --color-viz-1: #e0650f;
+  --color-viz-2: #c650d9;
+  --color-viz-3: #3aa04a;
+  --color-viz-4: #5b6ff0;
+  --color-viz-5: #0aa2c0;
 
-  --font-display: var(--font-orbitron), ui-sans-serif, system-ui;
-  --font-sans: var(--font-rajdhani), ui-sans-serif, system-ui;
+  --font-display: var(--font-serif), ui-serif, Georgia, serif;
+  --font-sans: var(--font-barlow), ui-sans-serif, system-ui;
+  --font-cond: var(--font-barlow-cond), "Arial Narrow", ui-sans-serif, sans-serif;
   --font-mono: var(--font-jbm), ui-monospace, monospace;
 }
 
@@ -52,40 +57,15 @@ body {
   font-family: var(--font-sans);
   font-size: 16px;
   min-height: 100vh;
-  background:
-    radial-gradient(1200px 600px at 80% -10%, rgb(34 211 238 / 0.08), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgb(232 121 249 / 0.06), transparent 60%),
-    var(--color-void);
 }
 
-/* faint grid */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background-image:
-    linear-gradient(rgb(34 211 238 / 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(34 211 238 / 0.035) 1px, transparent 1px);
-  background-size: 40px 40px;
-  mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
-}
-
-/* scanlines */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 100;
-  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.12) 2px 3px);
-  mix-blend-mode: multiply;
+::selection {
+  background: rgb(255 122 26 / 0.35);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .hud-boot {
-    animation: boot 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: boot 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   .hud-pulse {
     animation: pulse 2.4s ease-in-out infinite;
@@ -95,13 +75,11 @@ body::after {
 @keyframes boot {
   from {
     opacity: 0;
-    transform: translateY(6px);
-    filter: blur(3px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 @keyframes pulse {
@@ -110,91 +88,70 @@ body::after {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.3;
   }
 }
 
+/* ------------------------------------------------------------ panels */
+
 .hud-panel {
   position: relative;
-  background: linear-gradient(180deg, rgb(10 17 32 / 0.78), rgb(7 11 20 / 0.7));
+  background: var(--color-panel);
   border: 1px solid var(--color-line);
-  backdrop-filter: blur(10px);
-  border-radius: 4px;
-}
-/* corner brackets */
-.hud-panel::before,
-.hud-panel::after {
-  content: "";
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border-color: var(--color-neon);
-  border-style: solid;
-  opacity: 0.8;
-  pointer-events: none;
-}
-.hud-panel::before {
-  top: -1px;
-  left: -1px;
-  border-width: 1px 0 0 1px;
-}
-.hud-panel::after {
-  bottom: -1px;
-  right: -1px;
-  border-width: 0 1px 1px 0;
 }
 
-.hud-glow {
-  text-shadow: 0 0 12px rgb(34 211 238 / 0.55);
-}
-.hud-glow-2 {
-  text-shadow: 0 0 12px rgb(232 121 249 / 0.55);
+/* caution-tape strip, used sparingly */
+.hud-stripe {
+  background: repeating-linear-gradient(-45deg, var(--color-neon) 0 6px, transparent 6px 12px);
 }
 
 .hud-label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.14em;
+  font-family: var(--font-cond);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--color-ink-3);
 }
 
+/* ------------------------------------------------------------ controls */
+
 .hud-input {
   width: 100%;
-  background: rgb(4 6 11 / 0.7);
+  background: #070707;
   border: 1px solid var(--color-line);
-  border-radius: 3px;
+  border-radius: 0;
   padding: 0.5rem 0.75rem;
   color: var(--color-ink);
   font-family: var(--font-mono);
   font-size: 14px;
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.12s;
 }
 .hud-input:focus {
   border-color: var(--color-neon);
-  box-shadow: 0 0 0 3px rgb(34 211 238 / 0.15);
 }
 
 .hud-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  border: 1px solid var(--color-line-strong);
-  background: rgb(34 211 238 / 0.08);
+  border: 1px solid var(--color-neon);
+  background: transparent;
   color: var(--color-neon);
-  padding: 0.45rem 0.9rem;
-  border-radius: 3px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.12em;
+  padding: 0.4rem 0.9rem;
+  border-radius: 0;
+  font-family: var(--font-cond);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  transition: background 0.15s, box-shadow 0.15s;
+  transition: background 0.12s, color 0.12s;
   cursor: pointer;
 }
 .hud-btn:hover {
-  background: rgb(34 211 238 / 0.16);
-  box-shadow: 0 0 18px rgb(34 211 238 / 0.25);
+  background: var(--color-neon);
+  color: #000;
 }
 .hud-btn:disabled {
   opacity: 0.4;
@@ -202,27 +159,33 @@ body::after {
 }
 .hud-btn-ghost {
   border-color: transparent;
-  background: transparent;
   color: var(--color-ink-2);
 }
+.hud-btn-ghost:hover {
+  background: rgb(255 255 255 / 0.06);
+  color: var(--color-ink);
+}
 .hud-btn-danger {
-  border-color: rgb(251 113 133 / 0.4);
-  background: rgb(251 113 133 / 0.08);
+  border-color: var(--color-bad);
   color: var(--color-bad);
+}
+.hud-btn-danger:hover {
+  background: var(--color-bad);
+  color: #000;
 }
 
 .hud-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
   border: 1px solid var(--color-line);
-  border-radius: 999px;
-  padding: 0.1rem 0.6rem;
+  border-radius: 2px;
+  padding: 0.1rem 0.55rem;
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--color-ink-2);
-  background: rgb(4 6 11 / 0.5);
-  transition: border-color 0.15s, color 0.15s;
+  background: #080808;
+  transition: border-color 0.12s, color 0.12s;
 }
 a.hud-chip:hover {
   border-color: var(--color-neon);
@@ -230,42 +193,51 @@ a.hud-chip:hover {
 }
 
 mark.hud-hit {
-  background: rgb(34 211 238 / 0.22);
+  background: rgb(255 122 26 / 0.28);
   color: var(--color-ink);
-  border-radius: 2px;
   padding: 0 2px;
 }
 
-/* scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(34 211 238 / 0.25) transparent;
+  scrollbar-color: rgb(255 255 255 / 0.15) transparent;
 }
 
 input[type="range"] {
   accent-color: var(--color-neon);
 }
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--color-neon);
+}
 
-/* leaflet dark tweaks */
+/* ------------------------------------------------------------ leaflet */
 .leaflet-container {
   background: var(--color-surface) !important;
   font-family: var(--font-mono) !important;
 }
 .leaflet-popup-content-wrapper,
-.leaflet-popup-tip {
+.leaflet-popup-tip,
+.leaflet-tooltip {
   background: var(--color-panel) !important;
   color: var(--color-ink) !important;
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-line-strong) !important;
+  border-radius: 0 !important;
+}
+.leaflet-bar a {
+  background: var(--color-panel) !important;
+  color: var(--color-ink) !important;
+  border-color: var(--color-line) !important;
+  border-radius: 0 !important;
 }
 .leaflet-control-attribution {
-  background: rgb(4 6 11 / 0.7) !important;
+  background: rgb(5 5 5 / 0.75) !important;
   color: var(--color-ink-3) !important;
 }
 .leaflet-control-attribution a {
   color: var(--color-ink-2) !important;
 }
-
-/* OSM tiles recoloured to the dark HUD palette */
+/* OSM tiles recoloured to a neutral dark map */
 .hud-tiles {
-  filter: invert(1) hue-rotate(185deg) brightness(0.85) contrast(0.9) saturate(0.6);
+  filter: invert(1) grayscale(1) brightness(0.72) contrast(1.15);
 }

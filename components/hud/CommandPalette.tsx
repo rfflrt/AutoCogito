@@ -93,7 +93,7 @@ export function CommandPalette() {
           onMouseDown={() => setOpen(false)}
         >
           <motion.div
-            className="hud-panel w-full max-w-xl overflow-hidden shadow-[0_0_60px_rgb(34_211_238/0.15)]"
+            className="hud-panel w-full max-w-xl overflow-hidden"
             initial={{ y: -12, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: -8, opacity: 0 }}
             onMouseDown={(e) => e.stopPropagation()}
           >

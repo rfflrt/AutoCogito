@@ -42,7 +42,8 @@ export function Heatmap({
           <text key={i} x={0} y={top + i * (cell + gap) + cell - 2} fontSize={9} fill="var(--color-ink-3)" fontFamily="var(--font-mono)">{d}</text>
         ))}
         {weeks.map((week, wi) => {
-          const m = parseYmd(week[0].date).getMonth();
+          const firstIn = week.find((d) => d.inRange);
+          const m = parseYmd((firstIn ?? week[0]).date).getMonth();
           const label = m !== lastMonth && week.some((d) => d.inRange) && wi - lastLabelWeek >= 3 ? MONTHS[m] : null;
           if (m !== lastMonth && week.some((d) => d.inRange)) lastMonth = m;
           if (label) lastLabelWeek = wi;
@@ -52,11 +53,11 @@ export function Heatmap({
               {week.map((d, di) => {
                 if (!d.inRange) return null;
                 const v = byDate.get(d.date);
-                let fill = "rgba(159,179,200,0.06)";
+                let fill = "rgba(255,255,255,0.05)";
                 let tip = `${d.date} · no entry`;
                 if (v) {
                   if (mode === "mood") {
-                    fill = v.mood === null ? "rgba(159,179,200,0.18)" : div((v.mood - 1) / 9);
+                    fill = v.mood === null ? "rgba(255,255,255,0.16)" : div((v.mood - 1) / 9);
                     tip = `${d.date} · mood ${v.mood === null ? "—" : v.mood.toFixed(1)}`;
                   } else {
                     fill = seq(0.25 + 0.75 * Math.sqrt(v.words / maxWords));

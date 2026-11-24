@@ -91,8 +91,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           kicker="A1"
           right={
             <div className="flex gap-1 font-mono text-[11px]">
-              <Link href="/" className={`rounded px-2 py-0.5 ${heat !== "mood" ? "bg-neon/15 text-neon" : "text-ink-3 hover:text-ink"}`}>activity</Link>
-              <Link href="/?heat=mood" className={`rounded px-2 py-0.5 ${heat === "mood" ? "bg-neon/15 text-neon" : "text-ink-3 hover:text-ink"}`}>mood</Link>
+              <Link href="/" className={`px-2 py-0.5 font-cond text-[12px] font-semibold uppercase tracking-wider ${heat !== "mood" ? "bg-neon text-black" : "text-ink-3 hover:text-ink"}`}>activity</Link>
+              <Link href="/?heat=mood" className={`px-2 py-0.5 font-cond text-[12px] font-semibold uppercase tracking-wider ${heat === "mood" ? "bg-neon text-black" : "text-ink-3 hover:text-ink"}`}>mood</Link>
             </div>
           }
         >

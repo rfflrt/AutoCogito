@@ -63,10 +63,10 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
           const active = d.key === sel?.key;
           return (
             <Link key={d.key} href={href({ m: d.key })}
-              className={`hud-panel block p-3 transition-colors ${active ? "!border-neon shadow-[0_0_16px_rgb(34_211_238/0.2)]" : "hover:border-line-strong"}`}>
+              className={`hud-panel block p-3 transition-colors ${active ? "!border-neon" : "hover:border-line-strong"}`}>
               <div className="hud-label">{d.label}</div>
               <div className="mt-1 flex items-end justify-between">
-                <span className="font-mono text-lg tabular-nums text-ink">{fmtNum(last?.value)}<span className="text-xs text-ink-3">{d.unit}</span></span>
+                <span className="font-cond text-2xl font-semibold tabular-nums text-ink">{fmtNum(last?.value)}<span className="text-xs text-ink-3">{d.unit}</span></span>
                 <Sparkline values={s.map((x) => x.value)} width={60} height={22} color={active ? "var(--color-neon)" : "var(--color-ink-3)"} />
               </div>
             </Link>
@@ -82,7 +82,7 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
             right={
               <div className="flex gap-1 font-mono text-[11px]">
                 {RANGES.map((r) => (
-                  <Link key={r.k} href={href({ range: r.k })} className={`rounded px-2 py-0.5 ${range === r.k ? "bg-neon/15 text-neon" : "text-ink-3 hover:text-ink"}`}>{r.label}</Link>
+                  <Link key={r.k} href={href({ range: r.k })} className={`px-2 py-0.5 font-cond text-[12px] font-semibold uppercase tracking-wider ${range === r.k ? "bg-neon text-black" : "text-ink-3 hover:text-ink"}`}>{r.label}</Link>
                 ))}
               </div>
             }
@@ -178,7 +178,7 @@ function Stat({ label, value, cls = "" }: { label: string; value: string; cls?: 
   return (
     <div>
       <div className="hud-label">{label}</div>
-      <div className={`font-mono text-xl tabular-nums text-ink ${cls}`}>{value}</div>
+      <div className={`font-cond text-3xl font-semibold tabular-nums text-ink ${cls}`}>{value}</div>
     </div>
   );
 }
