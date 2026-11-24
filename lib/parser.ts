@@ -1,0 +1,158 @@
+/**
+ * AutoCogto entry parser.
+ *
+ * Syntax inside free text:
+ *   @Name          person      (@Joao-Silva -> "Joao Silva")
+ *   !Place         place       (!Lisbon-Cafe -> "Lisbon Cafe")
+ *   #tag           tag
+ *   key:value      metric      (mood:8, sleep:7.5h, spent:12,50, workout:run)
+ *   [x]habit       habit done  ([ ]habit = missed)
+ */
+
+export type TokenType = "person" | "place" | "tag" | "metric" | "habit";
+
+export interface Token {
+  type: TokenType;
+  start: number;
+  end: number;
+  raw: string;
+  /** normalized lookup key (lowercase, hyphenated) */
+  key: string;
+  /** display name for people/places/tags/habits */
+  name: string;
+  /** numeric metric value, or 1/0 for habits */
+  value?: number;
+  /** text value for non-numeric metrics */
+  text?: string;
+}
+
+export interface Parsed {
+  people: { key: string; name: string }[];
+  places: { key: string; name: string }[];
+  tags: string[];
+  metrics: { key: string; value: number | null; text: string | null }[];
+  habits: { key: string; done: boolean }[];
+}
+
+const NAME = "[\\p{L}\\p{N}][\\p{L}\\p{N}_\\-]*";
+const TOKEN_RE = new RegExp(
+  "(?<![\\p{L}\\p{N}_@!#:\\]])(?:" +
+    `(@)(${NAME})` + // 1,2 person
+    `|(!)(${NAME})` + // 3,4 place
+    `|(#)(${NAME})` + // 5,6 tag
+    `|\\[( |x|X)\\] ?(${NAME})` + // 7,8 habit
+    `|([a-z][a-z0-9_]*):(?:(-?\\d+(?:[.,]\\d+)?)(?:min|km|kg|ml|h|m|l|k|x|%|€|\\$|£)?(?![\\p{L}\\p{N}])|(\\p{L}[\\p{L}\\p{N}_\\-]*))` + // 9,10,11 metric
+    ")",
+  "gu",
+);
+
+const trimName = (s: string) => s.replace(/[-_]+$/u, "");
+export const toKey = (s: string) => trimName(s).normalize("NFC").toLowerCase();
+export const toDisplay = (s: string) => trimName(s).replace(/[-_]+/g, " ");
+
+export function tokenize(body: string): Token[] {
+  const tokens: Token[] = [];
+  for (const m of body.matchAll(TOKEN_RE)) {
+    const start = m.index!;
+    const raw = m[0];
+    const end = start + raw.length;
+    if (m[1]) {
+      tokens.push({ type: "person", start, end, raw, key: toKey(m[2]), name: toDisplay(m[2]) });
+    } else if (m[3]) {
+      tokens.push({ type: "place", start, end, raw, key: toKey(m[4]), name: toDisplay(m[4]) });
+    } else if (m[5]) {
+      const k = toKey(m[6]);
+      tokens.push({ type: "tag", start, end, raw, key: k, name: k });
+    } else if (m[7] !== undefined) {
+      const k = toKey(m[8]);
+      tokens.push({ type: "habit", start, end, raw, key: k, name: toDisplay(m[8]), value: m[7] === " " ? 0 : 1 });
+    } else if (m[9]) {
+      const key = m[9];
+      if (m[10] !== undefined) {
+        tokens.push({ type: "metric", start, end, raw, key, name: key, value: Number(m[10].replace(",", ".")) });
+      } else {
+        tokens.push({ type: "metric", start, end, raw, key, name: key, text: m[11] });
+      }
+    }
+  }
+  return tokens;
+}
+
+export function parse(body: string): Parsed {
+  const tokens = tokenize(body);
+  const people = new Map<string, string>();
+  const places = new Map<string, string>();
+  const tags = new Set<string>();
+  const metrics = new Map<string, { value: number | null; text: string | null }>();
+  const habits = new Map<string, boolean>();
+  for (const t of tokens) {
+    if (t.type === "person" && !people.has(t.key)) people.set(t.key, t.name);
+    if (t.type === "place" && !places.has(t.key)) places.set(t.key, t.name);
+    if (t.type === "tag") tags.add(t.key);
+    // last occurrence wins for metrics/habits
+    if (t.type === "metric") metrics.set(t.key, { value: t.value ?? null, text: t.text ?? null });
+    if (t.type === "habit") habits.set(t.key, t.value === 1);
+  }
+  return {
+    people: [...people].map(([key, name]) => ({ key, name })),
+    places: [...places].map(([key, name]) => ({ key, name })),
+    tags: [...tags],
+    metrics: [...metrics].map(([key, v]) => ({ key, ...v })),
+    habits: [...habits].map(([key, done]) => ({ key, done })),
+  };
+}
+
+/** Split text into plain + token segments for highlighting. */
+export function segments(body: string): ({ text: string; token?: Token })[] {
+  const out: { text: string; token?: Token }[] = [];
+  let i = 0;
+  for (const t of tokenize(body)) {
+    if (t.start > i) out.push({ text: body.slice(i, t.start) });
+    out.push({ text: t.raw, token: t });
+    i = t.end;
+  }
+  if (i < body.length) out.push({ text: body.slice(i) });
+  return out;
+}
+
+/** Set (or insert) a metric token like `mood:8` in a body. */
+export function setMetric(body: string, key: string, value: number | string | null): string {
+  const existing = tokenize(body).filter((t) => t.type === "metric" && t.key === key);
+  if (value === null || value === "") {
+    let out = body;
+    for (const t of existing.reverse()) out = out.slice(0, t.start) + out.slice(t.end);
+    return out.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "");
+  }
+  const tok = `${key}:${value}`;
+  if (existing.length) {
+    const t = existing[existing.length - 1];
+    return body.slice(0, t.start) + tok + body.slice(t.end);
+  }
+  return appendToken(body, tok);
+}
+
+/** Set a habit token `[x]name` / `[ ]name`. */
+export function setHabit(body: string, key: string, done: boolean | null): string {
+  const existing = tokenize(body).filter((t) => t.type === "habit" && t.key === key);
+  if (done === null) {
+    let out = body;
+    for (const t of existing.reverse()) out = out.slice(0, t.start) + out.slice(t.end);
+    return out.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "");
+  }
+  const tok = `[${done ? "x" : " "}]${key}`;
+  if (existing.length) {
+    const t = existing[existing.length - 1];
+    return body.slice(0, t.start) + tok + body.slice(t.end);
+  }
+  return appendToken(body, tok);
+}
+
+function appendToken(body: string, tok: string): string {
+  const trimmed = body.replace(/\s+$/, "");
+  if (!trimmed) return tok;
+  const lastLine = trimmed.split("\n").pop()!;
+  // keep tokens together on a trailing "data line" if one exists
+  const lastLineIsData = lastLine.length > 0 && tokenize(lastLine).length > 0 &&
+    lastLine.replace(TOKEN_RE, "").trim() === "";
+  return lastLineIsData ? `${trimmed} ${tok}` : `${trimmed}\n\n${tok}`;
+}
