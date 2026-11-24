@@ -17,6 +17,26 @@ export function entryTokens(e: Entry) {
   };
 }
 
+/** One-line search snippet: paragraphs joined, data tokens dropped, the title not repeated. */
+function tidySnippet(s: string, title: string): string {
+  let out = s
+    .replace(/(^|\s)[a-z][a-z0-9_]*:[^\s⟧]+/g, "$1")
+    .replace(/\[[ xX]?\]\S+/g, "")
+    .replace(/\s*\n+\s*/g, " · ")
+    .replace(/( · )+/g, " · ")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .replace(/^…?\s*·\s*|\s*·\s*…?$/g, "");
+  const plain = out.replace(/[⟦⟧]/g, "");
+  if (plain.toLowerCase().startsWith(title.toLowerCase())) {
+    // drop the leading sentence that became the title, walking past the hit markers
+    let i = 0, n = 0;
+    while (i < out.length && n < title.length) { if (out[i] !== "⟦" && out[i] !== "⟧") n++; i++; }
+    out = out.slice(i).replace(/^[.!?]?\s*(·\s*)?/, "");
+  }
+  return out || s;
+}
+
 /** Archive card: date/time line, condensed title, excerpt, token row. */
 export function EntryCard({ entry, compact = false }: { entry: Entry; compact?: boolean }) {
   const { title, rest } = entryTitle(entry.body);
@@ -33,7 +53,7 @@ export function EntryCard({ entry, compact = false }: { entry: Entry; compact?: 
       </header>
       <h3 className="disp mt-4 text-[26px] text-ink">{title}</h3>
       {entry.snippet ? (
-        <div className="mt-2 text-[13px] text-ink-2"><Snippet text={entry.snippet} /></div>
+        <div className="mt-2 line-clamp-3 max-w-3xl text-[13px] text-ink-2"><Snippet text={tidySnippet(entry.snippet, title)} /></div>
       ) : excerpt ? (
         <TagText body={excerpt} className="mt-2 max-w-3xl text-[13px] text-ink" />
       ) : null}

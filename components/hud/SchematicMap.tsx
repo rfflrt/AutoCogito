@@ -24,12 +24,29 @@ export function SchematicMap({ places, height = 520 }: { places: (MapPlace & { r
     const r = d === 0 ? 0 : Math.sqrt(d / maxD) * R;
     return [key, { x: W / 2 + (d ? (o.x / d) * r : 0), y: H / 2 - (d ? (o.y / d) * r : 0) }];
   }));
+  // nudge pins that would overlap apart (a few relaxation passes), so every pin stays clickable
+  const keys = [...pos.keys()];
+  const MIN = 30;
+  for (let pass = 0; pass < 40; pass++) {
+    for (let i = 0; i < keys.length; i++) {
+      for (let j = i + 1; j < keys.length; j++) {
+        const a = pos.get(keys[i])!, b = pos.get(keys[j])!;
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        if (d >= MIN) continue;
+        if (d < 0.01) { dx = 1; dy = 0.3; d = Math.hypot(dx, dy); }
+        const push = (MIN - d) / 2;
+        a.x -= (dx / d) * push; a.y -= (dy / d) * push;
+        b.x += (dx / d) * push; b.y += (dy / d) * push;
+      }
+    }
+  }
   const rings = [0.25, 0.5, 1].map((f) => ({ r: Math.sqrt(f) * R, km: f * maxD }));
   const maxN = Math.max(...pts.map((p) => p.n));
   const km = (v: number) => (v < 1 ? `${Math.round(v * 1000)} M` : `${v < 10 ? v.toFixed(1) : Math.round(v)} KM`);
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" style={{ height }} role="img" aria-label="Schematic map of pinned places">
+    <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" style={{ aspectRatio: `${W} / ${H}` }} role="img" aria-label="Schematic map of pinned places">
       {Array.from({ length: 11 }, (_, i) => <line key={`v${i}`} x1={(i * W) / 10} x2={(i * W) / 10} y1={0} y2={H} stroke="#c5e09b" strokeOpacity={0.05} />)}
       {Array.from({ length: 10 }, (_, i) => <line key={`h${i}`} x1={0} x2={W} y1={(i * H) / 9} y2={(i * H) / 9} stroke="#c5e09b" strokeOpacity={0.05} />)}
       <line x1={W / 2} x2={W / 2} y1={H / 2 - R - 20} y2={H / 2 + R + 20} stroke="#ff6a3d" strokeOpacity={0.18} />
@@ -41,13 +58,15 @@ export function SchematicMap({ places, height = 520 }: { places: (MapPlace & { r
         </g>
       ))}
       {pts.filter((p) => p !== hub).map((p) => (
-        <line key={`l${p.key}`} x1={W / 2} y1={H / 2} x2={pos.get(p.key)!.x} y2={pos.get(p.key)!.y} stroke="#c5e09b" strokeOpacity={0.12} />
+        <line key={`l${p.key}`} x1={pos.get(hub.key)!.x} y1={pos.get(hub.key)!.y} x2={pos.get(p.key)!.x} y2={pos.get(p.key)!.y} stroke="#c5e09b" strokeOpacity={0.12} />
       ))}
       <text x={W - 16} y={26} textAnchor="end" fill="#ff6a3d" fontSize={13} style={{ fontFamily: "var(--font-plex-mono)" }}>N ↑</text>
       {pts.map((p) => {
         const { x, y } = pos.get(p.key)!;
         const r = 11 + 5 * Math.sqrt(p.n / maxN);
-        const right = x < W * 0.78;
+        const hubX = pos.get(hub.key)!.x;
+        // labels point away from the hub so a tight cluster does not stack text on neighbouring pins
+        const right = p.key === hub.key ? x < W * 0.78 : x >= hubX ? x < W * 0.78 : x < W * 0.22;
         return (
           <Link key={p.key} href={`/places/${encodeURIComponent(p.key)}`}>
             <g className="cursor-pointer [&:hover_circle]:fill-[#ff8a63]">

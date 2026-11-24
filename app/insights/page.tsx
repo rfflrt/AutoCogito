@@ -3,6 +3,7 @@ import { Banner, Empty, PageHeader, Panel } from "@/components/hud/Panel";
 import { Columns } from "@/components/hud/Columns";
 import { insightPanels } from "@/lib/insights";
 import { fmtNum } from "@/components/hud/viz";
+import { Extras } from "./Extras";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +98,8 @@ export default async function InsightsPage() {
               <Columns data={d.weekday} highlight={best} height={150} barMax={28} />
             </Panel>
           </div>
+
+          <Extras startAt={6} />
 
           <h2 className="title-card mt-10 text-[30px] text-sig">Signal ≠ cause</h2>
           <p className="mt-3 max-w-3xl text-[12px] leading-relaxed text-ink-2">

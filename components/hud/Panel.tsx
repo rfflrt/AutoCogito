@@ -42,7 +42,7 @@ export function PageHeader({
       </div>
       <div className="flex flex-wrap items-start gap-4">
         {right}
-        {clock && <Clock />}
+        {clock && <div className="hidden md:block"><Clock /></div>}
       </div>
     </div>
   );

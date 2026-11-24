@@ -112,7 +112,7 @@ export function Magi({ data, n = 1 }: { data: MagiResult; n?: number }) {
 
         <div className="lg:absolute lg:left-[25%] lg:top-0 lg:h-[230px] lg:w-[50%]"><Core s={by.bonds} cut="bottom" /></div>
 
-        <div className="hidden lg:absolute lg:left-1/2 lg:top-[262px] lg:block lg:-translate-x-1/2 lg:text-center">
+        <div className="hidden lg:absolute lg:left-1/2 lg:top-[280px] lg:block lg:-translate-x-1/2 lg:text-center">
           <div className="title-card text-[46px] leading-none tracking-[0.12em] text-sig neon-text">MAGI</div>
           <div className="sys mt-1 text-[10px] text-ink-2">{judged.length ? `${data.nominal} / ${judged.length} nominal` : "Awaiting data"}</div>
         </div>

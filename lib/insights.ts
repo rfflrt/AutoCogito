@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { addDays, parseYmd } from "./dates";
-import { dailyMetricTable, metricDefs, type MetricDef } from "./repo";
+import { dailyMetricTable, heatmapData, metricDefs, type MetricDef } from "./repo";
 
 export interface Insight {
   kind: "correlation" | "lagged" | "habit" | "person" | "place" | "weekday";
@@ -226,4 +226,114 @@ export function insightPanels(days = 90) {
   });
 
   return { days, pairedDays: sleepPts.length, sleepPts, sleepR, lagged: lagged.slice(0, 5), habits: habits.slice(0, 4), social: social.slice(0, 5), weekday: wd, base, minShared: MIN_SHARED };
+}
+
+/**
+ * Deeper readouts for the Insights screen, beyond the headline panels.
+ * Same caveat as everything here: associations in your own data, not causes.
+ */
+export function insightExtras(days = 90) {
+  const all = dailyMetricTable();
+  const end = [...all.keys()].sort().pop() ?? "";
+  const from = end ? addDays(end, -days + 1) : "";
+  const table = new Map([...all].filter(([d]) => d >= from));
+  const mood = moodByDate(table);
+  const base = mood.size ? avg([...mood.values()]) : null;
+  const defs = metricDefs().filter((d) => d.type !== "text");
+
+  // correlation matrix: same-day r between every pair of numeric metrics with enough overlap
+  const keys = defs.map((d) => d.key).filter((k) => [...table.values()].filter((r) => k in r).length >= MIN_DAYS);
+  const matrix = keys.map((a) => keys.map((b) => {
+    if (a === b) return { r: 1, n: 0 };
+    const xs: number[] = [], ys: number[] = [];
+    for (const row of table.values()) if (a in row && b in row) { xs.push(row[a]); ys.push(row[b]); }
+    return xs.length >= MIN_DAYS ? { r: pearson(xs, ys), n: xs.length } : { r: null, n: xs.length };
+  }));
+  const labels = keys.map((k) => defs.find((d) => d.key === k)!.label);
+
+  // mood distribution
+  const moods = [...mood.values()];
+  const bins = Array.from({ length: 10 }, (_, i) => moods.filter((m) => Math.round(m) === i + 1).length);
+  const distribution = moods.length
+    ? { bins, mean: avg(moods), sd: sd(moods), good: moods.filter((m) => m >= 7).length / moods.length, low: moods.filter((m) => m <= 4).length / moods.length, n: moods.length }
+    : null;
+
+  // topics vs mood
+  const tagRows = db().prepare(`SELECT t.name, e.date FROM entry_tags x JOIN tags t ON t.id=x.tag_id JOIN entries e ON e.id=x.entry_id WHERE e.date >= ?`).all(from) as { name: string; date: string }[];
+  const topics = base === null ? [] : [...groupBy(tagRows, (r) => r.name)].map(([name, rs]) => {
+    const on = [...new Set(rs.map((r) => r.date))].filter((d) => mood.has(d)).map((d) => mood.get(d)!);
+    return { name, diff: on.length ? avg(on) - base : 0, n: on.length };
+  }).filter((t) => t.n >= 5).sort((a, b) => b.diff - a.diff);
+
+  // social battery: mood by number of people mentioned that day
+  const peopleByDay = db().prepare(`SELECT e.date, count(DISTINCT ep.person_id) n FROM entries e LEFT JOIN entry_people ep ON ep.entry_id=e.id
+    WHERE e.date >= ? GROUP BY e.date`).all(from) as { date: string; n: number }[];
+  const social = ["0", "1", "2", "3+"].map((label, i) => {
+    const xs = peopleByDay.filter((r) => (i === 3 ? r.n >= 3 : r.n === i) && mood.has(r.date)).map((r) => mood.get(r.date)!);
+    return { label, mood: xs.length ? avg(xs) : null, n: xs.length };
+  });
+
+  // momentum: last 30 days vs the 30 before, every numeric metric
+  const cut = end ? addDays(end, -29) : "", cut2 = end ? addDays(end, -59) : "";
+  const momentum = defs.map((d) => {
+    const recent: number[] = [], prev: number[] = [];
+    for (const [date, row] of all) {
+      if (!(d.key in row)) continue;
+      if (date >= cut) recent.push(row[d.key]);
+      else if (date >= cut2) prev.push(row[d.key]);
+    }
+    if (recent.length < 5 || prev.length < 5) return null;
+    const r = avg(recent), p = avg(prev);
+    const spread = sd([...recent, ...prev]) || 1;
+    return { key: d.key, label: d.label, unit: d.unit, recent: r, prev: p, delta: r - p, effect: (r - p) / spread, higher: !!d.higher_is_better };
+  }).filter((x): x is NonNullable<typeof x> => x !== null).sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
+
+  // best and worst days, and what the best (or worst) days had in common
+  const ranked = [...mood].sort((a, b) => b[1] - a[1]);
+  const best = ranked.slice(0, 5), worst = ranked.slice(-5).reverse();
+  const entitiesOn = db().prepare(`
+    SELECT 'person' kind, p.name label FROM entries e JOIN entry_people x ON x.entry_id=e.id JOIN people p ON p.id=x.person_id WHERE e.date=?
+    UNION SELECT 'place', p.name FROM entries e JOIN entry_places x ON x.entry_id=e.id JOIN places p ON p.id=x.place_id WHERE e.date=?
+    UNION SELECT 'tag', t.name FROM entries e JOIN entry_tags x ON x.entry_id=e.id JOIN tags t ON t.id=x.tag_id WHERE e.date=?`);
+  const threads = (dates: string[]) => {
+    const count = new Map<string, { kind: string; label: string; n: number }>();
+    for (const d of dates) {
+      for (const r of entitiesOn.all(d, d, d) as { kind: string; label: string }[]) {
+        const k = `${r.kind}:${r.label}`;
+        count.set(k, { ...r, n: (count.get(k)?.n ?? 0) + 1 });
+      }
+    }
+    return [...count.values()].filter((c) => c.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5);
+  };
+  const extremes = { best: best.map(([date, m]) => ({ date, mood: m })), worst: worst.map(([date, m]) => ({ date, mood: m })), bestThreads: threads(best.map((b) => b[0])), worstThreads: threads(worst.map((w) => w[0])) };
+
+  // habit x weekday completion (Mon..Sun)
+  const habitRows = db().prepare(`SELECT date, name, max(done) done FROM habit_logs WHERE date >= ? GROUP BY date, name`).all(from) as { date: string; name: string; done: number }[];
+  const habitWeek = [...groupBy(habitRows, (h) => h.name)].map(([name, rs]) => ({
+    name,
+    rates: Array.from({ length: 7 }, (_, i) => {
+      const w = (i + 1) % 7;
+      const xs = rs.filter((r) => parseYmd(r.date).getDay() === w);
+      return xs.length ? xs.filter((r) => r.done).length / xs.length : null;
+    }),
+    n: rs.length,
+  })).filter((h) => h.n >= 10).sort((a, b) => b.n - a.n).slice(0, 6);
+
+  // writing vs mood, and the longest run of good days
+  const words = new Map(heatmapData(from).map((h) => [h.date, h.words]));
+  const paired = [...mood].filter(([d]) => words.has(d)).map(([d, m]) => [words.get(d)!, m] as const);
+  const goodW = paired.filter(([, m]) => m >= 7).map(([w]) => w), lowW = paired.filter(([, m]) => m <= 4).map(([w]) => w);
+  let longest = 0, run = 0, prevDate: string | null = null, longestEnd = "";
+  for (const [d, m] of [...mood].sort((a, b) => a[0].localeCompare(b[0]))) {
+    run = m >= 7 ? (prevDate && addDays(prevDate, 1) === d && run > 0 ? run + 1 : 1) : 0;
+    if (run > longest) { longest = run; longestEnd = d; }
+    prevDate = d;
+  }
+  const writing = {
+    good: goodW.length ? avg(goodW) : null, low: lowW.length ? avg(lowW) : null,
+    r: paired.length >= MIN_DAYS ? pearson(paired.map((p) => p[0]), paired.map((p) => p[1])) : null,
+    longestGood: longest, longestGoodEnd: longestEnd,
+  };
+
+  return { labels, keys, matrix, distribution, topics, social, momentum, extremes, habitWeek, writing };
 }

@@ -68,7 +68,9 @@ export function CommandPalette() {
       out.push(...data.tags.map((t) => ({ group: "Tags", label: `#${t}`, href: `/timeline?tag=${encodeURIComponent(t)}`, icon: Hash })));
       out.push(...data.entries.map((e) => ({ group: "Entries", label: e.date, sub: e.snippet.replace(/[⟦⟧]/g, ""), href: `/write?id=${e.id}`, icon: BookOpen })));
     }
-    return [...out, ...nav].slice(0, 30);
+    // a page whose name starts with the query is the most likely target: put it first
+    const lead = lq ? nav.filter((n) => n.label.toLowerCase().startsWith(lq)) : [];
+    return [...lead, ...out, ...nav.filter((n) => !lead.includes(n))].slice(0, 30);
   }, [q, data]);
 
   const go = useCallback((r?: Result) => {
