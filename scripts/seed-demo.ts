@@ -89,15 +89,28 @@ async function main() {
     prevSleep = sleep;
 
     const lines: string[] = [pick(openers)];
-    if (!weekend) lines.push(pick(work));
-    for (const p of met.slice(0, 2)) {
-      const l = at.find((x) => x.tag !== "!Office") ?? pick(places.slice(3));
-      lines.push(pick(social).replace("{p}", p.tag).replace("{l}", l.tag));
+    const atOffice = at.includes(places[0]);
+    const friends = met.filter((p) => p.tag !== "@Tiago" || !atOffice);
+    if (!weekend) {
+      // the work moment is one paragraph; Tiago is a coworker
+      let w = pick(work);
+      if (atOffice) w += met.some((p) => p.tag === "@Tiago") ? " Lunch with @Tiago at !Office." : " Worked from !Office.";
+      lines.push(w);
+    }
+    if (friends.length >= 2 && chance(0.6)) {
+      const l = at.find((x) => x.tag !== "!Office" && x.tag !== "!Gym") ?? pick(places.slice(3));
+      lines.push(pick(["Dinner with {a} and {b} at {l} #food.", "Met {a} and {b} at {l}.", "Long walk around {l} with {a} and {b}."])
+        .replace("{a}", friends[0].tag).replace("{b}", friends[1].tag).replace("{l}", l.tag));
       if (!at.includes(l)) at.push(l);
+    } else {
+      for (const p of friends.slice(0, 2)) {
+        const l = at.find((x) => x.tag !== "!Office" && x.tag !== "!Gym") ?? pick(places.slice(3));
+        lines.push(pick(social).replace("{p}", p.tag).replace("{l}", l.tag));
+        if (!at.includes(l)) at.push(l);
+      }
     }
     if (workoutMin) lines.push(`${pick(["Ran", "Lifted", "Swam", "Cycled"])} at !Gym #fitness.`);
     if (chance(0.6)) lines.push(pick(extras));
-    if (at.includes(places[0]) && !lines.some((x) => x.includes("!Office"))) lines.push("Worked from !Office.");
     if (mood >= 8) lines.push(pick(["Really good day.", "Grateful for today #gratitude.", "Felt great."]));
     if (mood <= 3) lines.push(pick(["Rough one.", "Not my best day.", "Tired and grumpy."]));
 
@@ -108,7 +121,8 @@ async function main() {
       `[${meditate ? "x" : " "}]meditate`, `[${read ? "x" : " "}]read`, `[${workoutMin ? "x" : " "}]exercise`,
     ].filter(Boolean).join(" ");
 
-    saveEntry({ date, body: `${lines.join(" ")}\n\n${data}` });
+    // each moment is its own paragraph, so links only form between things that actually happened together
+    saveEntry({ date, body: `${lines.join("\n\n")}\n\n${data}` });
   }
 
   for (const p of places) updatePlace(p.tag.slice(1).toLowerCase(), { lat: p.lat, lng: p.lng });

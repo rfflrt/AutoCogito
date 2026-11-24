@@ -18,6 +18,12 @@ export function NetworkGraph({ data }: { data: { nodes: GNode[]; links: GLink[] 
   const [w, setW] = useState(800);
   const [hover, setHover] = useState<string | null>(null);
   const maxN = Math.max(1, ...data.nodes.map((n) => n.n));
+  // next/font renames families, so resolve the real condensed font name for canvas text
+  const [labelFont, setLabelFont] = useState("ui-sans-serif, sans-serif");
+  useEffect(() => {
+    const fam = getComputedStyle(document.body).getPropertyValue("--font-barlow-cond").trim();
+    if (fam) setLabelFont(fam);
+  }, []);
 
   useEffect(() => {
     const el = wrap.current;
@@ -69,12 +75,16 @@ export function NetworkGraph({ data }: { data: { nodes: GNode[]; links: GLink[] 
           ctx.strokeStyle = c;
           ctx.stroke();
           if (scale > 0.9 || node.n / maxN > 0.25 || hover === node.id) {
-            const fs = Math.max(10 / scale, 3);
-            ctx.font = `${fs}px "Barlow Condensed", ui-sans-serif, sans-serif`;
+            // draw at a fixed on-screen size: tiny fonts magnified by the zoom render with broken spacing
+            ctx.save();
+            ctx.translate(node.x!, node.y! + r + 2 / scale);
+            ctx.scale(1 / scale, 1 / scale);
+            ctx.font = `600 12px ${labelFont}`;
             ctx.textAlign = "center";
             ctx.textBaseline = "top";
             ctx.fillStyle = "#e8eeff";
-            ctx.fillText(node.name, node.x!, node.y! + r + 2);
+            ctx.fillText(node.name.toUpperCase(), 0, 0);
+            ctx.restore();
           }
           ctx.globalAlpha = 1;
         }}

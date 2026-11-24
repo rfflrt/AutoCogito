@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, writeMentions } from "./db";
 import { addDays, daysBetween, parseYmd, today } from "./dates";
 import { parse } from "./parser";
 
@@ -42,6 +42,7 @@ export function saveEntry(input: { id?: number; date: string; body: string }): n
       d.prepare("DELETE FROM entry_tags WHERE entry_id=?").run(id);
       d.prepare("DELETE FROM metric_values WHERE entry_id=?").run(id);
       d.prepare("DELETE FROM habit_logs WHERE entry_id=?").run(id);
+      d.prepare("DELETE FROM entry_mentions WHERE entry_id=?").run(id);
     } else {
       id = Number(d.prepare("INSERT INTO entries (date, body) VALUES (?, ?)").run(input.date, input.body).lastInsertRowid);
     }
@@ -66,6 +67,7 @@ export function saveEntry(input: { id?: number; date: string; body: string }): n
     for (const h of p.habits) {
       d.prepare("INSERT INTO habit_logs (entry_id, date, name, done) VALUES (?, ?, ?, ?)").run(id, input.date, h.key, h.done ? 1 : 0);
     }
+    writeMentions(d, id, input.body);
     cleanupOrphans();
     return id;
   });
@@ -240,6 +242,27 @@ export function overallMood(): number | null {
   return (db().prepare("SELECT avg(value) v FROM metric_values WHERE key='mood'").get() as { v: number | null }).v;
 }
 
+type Kind = "person" | "place" | "tag";
+const KIND_TABLE: Record<Kind, { table: string; cols: string }> = {
+  person: { table: "people", cols: "r.key, r.name" },
+  place: { table: "places", cols: "r.key, r.name" },
+  tag: { table: "tags", cols: "r.name" },
+};
+
+/**
+ * Things of kind `other` mentioned in the same paragraph as (kind, id).
+ * n = number of entries in which they share at least one paragraph.
+ */
+function linked(kind: Kind, id: number, other: Kind, limit = 12) {
+  const { table, cols } = KIND_TABLE[other];
+  return db().prepare(`SELECT ${cols}, count(DISTINCT a.entry_id) n
+    FROM entry_mentions a
+    JOIN entry_mentions b ON b.entry_id=a.entry_id AND b.para=a.para AND b.kind=? AND NOT (b.kind=a.kind AND b.ref_id=a.ref_id)
+    JOIN ${table} r ON r.id=b.ref_id
+    WHERE a.kind=? AND a.ref_id=?
+    GROUP BY r.id ORDER BY n DESC, r.name LIMIT ?`).all(other, kind, id, limit);
+}
+
 export function personDetail(key: string) {
   const p = getPersonRow(key);
   if (!p) return null;
@@ -247,12 +270,9 @@ export function personDetail(key: string) {
   const summary = listPeople().find((x) => x.key === key)!;
   const monthly = d.prepare(`SELECT substr(e.date,1,7) month, count(*) n FROM entries e JOIN entry_people ep ON ep.entry_id=e.id
     WHERE ep.person_id=? GROUP BY month ORDER BY month`).all(p.id) as { month: string; n: number }[];
-  const withPeople = d.prepare(`SELECT p2.key, p2.name, count(*) n FROM entry_people a JOIN entry_people b ON a.entry_id=b.entry_id AND b.person_id<>a.person_id
-    JOIN people p2 ON p2.id=b.person_id WHERE a.person_id=? GROUP BY p2.id ORDER BY n DESC LIMIT 12`).all(p.id) as { key: string; name: string; n: number }[];
-  const atPlaces = d.prepare(`SELECT pl.key, pl.name, count(*) n FROM entry_people a JOIN entry_places b ON a.entry_id=b.entry_id
-    JOIN places pl ON pl.id=b.place_id WHERE a.person_id=? GROUP BY pl.id ORDER BY n DESC LIMIT 12`).all(p.id) as { key: string; name: string; n: number }[];
-  const tags = d.prepare(`SELECT t.name, count(*) n FROM entry_people a JOIN entry_tags b ON a.entry_id=b.entry_id
-    JOIN tags t ON t.id=b.tag_id WHERE a.person_id=? GROUP BY t.id ORDER BY n DESC LIMIT 12`).all(p.id) as { name: string; n: number }[];
+  const withPeople = linked("person", p.id, "person") as { key: string; name: string; n: number }[];
+  const atPlaces = linked("person", p.id, "place") as { key: string; name: string; n: number }[];
+  const tags = linked("person", p.id, "tag") as { name: string; n: number }[];
   return { ...summary, monthly, withPeople, atPlaces, tags, mood: moodWith("entry_people", "person_id", p.id), overallMood: overallMood() };
 }
 
@@ -263,10 +283,8 @@ export function placeDetail(key: string) {
   const summary = listPlaces().find((x) => x.key === key)!;
   const monthly = d.prepare(`SELECT substr(e.date,1,7) month, count(*) n FROM entries e JOIN entry_places ep ON ep.entry_id=e.id
     WHERE ep.place_id=? GROUP BY month ORDER BY month`).all(p.id) as { month: string; n: number }[];
-  const people = d.prepare(`SELECT pp.key, pp.name, count(*) n FROM entry_places a JOIN entry_people b ON a.entry_id=b.entry_id
-    JOIN people pp ON pp.id=b.person_id WHERE a.place_id=? GROUP BY pp.id ORDER BY n DESC LIMIT 12`).all(p.id) as { key: string; name: string; n: number }[];
-  const tags = d.prepare(`SELECT t.name, count(*) n FROM entry_places a JOIN entry_tags b ON a.entry_id=b.entry_id
-    JOIN tags t ON t.id=b.tag_id WHERE a.place_id=? GROUP BY t.id ORDER BY n DESC LIMIT 12`).all(p.id) as { name: string; n: number }[];
+  const people = linked("place", p.id, "person") as { key: string; name: string; n: number }[];
+  const tags = linked("place", p.id, "tag") as { name: string; n: number }[];
   return { ...summary, monthly, people, tags, mood: moodWith("entry_places", "place_id", p.id), overallMood: overallMood() };
 }
 
@@ -406,10 +424,15 @@ export function graphData() {
   const d = db();
   const people = d.prepare(`SELECT p.key, p.name, count(*) n FROM people p JOIN entry_people ep ON ep.person_id=p.id GROUP BY p.id`).all() as { key: string; name: string; n: number }[];
   const places = d.prepare(`SELECT p.key, p.name, count(*) n FROM places p JOIN entry_places ep ON ep.place_id=p.id GROUP BY p.id`).all() as { key: string; name: string; n: number }[];
-  const pp = d.prepare(`SELECT a.key s, b.key t, count(*) n FROM entry_people x JOIN entry_people y ON x.entry_id=y.entry_id AND x.person_id<y.person_id
-    JOIN people a ON a.id=x.person_id JOIN people b ON b.id=y.person_id GROUP BY x.person_id, y.person_id`).all() as { s: string; t: string; n: number }[];
-  const pl = d.prepare(`SELECT a.key s, b.key t, count(*) n FROM entry_people x JOIN entry_places y ON x.entry_id=y.entry_id
-    JOIN people a ON a.id=x.person_id JOIN places b ON b.id=y.place_id GROUP BY x.person_id, y.place_id`).all() as { s: string; t: string; n: number }[];
+  // links = shared paragraphs; n = number of entries where they share one
+  const pp = d.prepare(`SELECT a.key s, b.key t, count(DISTINCT x.entry_id) n
+    FROM entry_mentions x JOIN entry_mentions y ON y.entry_id=x.entry_id AND y.para=x.para AND y.kind='person' AND y.ref_id>x.ref_id
+    JOIN people a ON a.id=x.ref_id JOIN people b ON b.id=y.ref_id
+    WHERE x.kind='person' GROUP BY x.ref_id, y.ref_id`).all() as { s: string; t: string; n: number }[];
+  const pl = d.prepare(`SELECT a.key s, b.key t, count(DISTINCT x.entry_id) n
+    FROM entry_mentions x JOIN entry_mentions y ON y.entry_id=x.entry_id AND y.para=x.para AND y.kind='place'
+    JOIN people a ON a.id=x.ref_id JOIN places b ON b.id=y.ref_id
+    WHERE x.kind='person' GROUP BY x.ref_id, y.ref_id`).all() as { s: string; t: string; n: number }[];
   return {
     nodes: [
       ...people.map((p) => ({ id: `person:${p.key}`, name: p.name, kind: "person" as const, n: p.n, key: p.key })),

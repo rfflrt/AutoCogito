@@ -7,6 +7,9 @@
  *   #tag           tag
  *   key:value      metric      (mood:8, sleep:7.5h, spent:12,50, workout:run)
  *   [x]habit       habit done  ([ ]habit = missed)
+ *
+ * Paragraphs (blocks separated by a blank line) matter: people, places and tags
+ * are only linked to each other when they appear in the same paragraph.
  */
 
 export type TokenType = "person" | "place" | "tag" | "metric" | "habit";
@@ -24,7 +27,11 @@ export interface Token {
   value?: number;
   /** text value for non-numeric metrics */
   text?: string;
+  /** 0-based paragraph index (paragraphs are separated by blank lines) */
+  para: number;
 }
+
+export type MentionKind = "person" | "place" | "tag";
 
 export interface Parsed {
   people: { key: string; name: string }[];
@@ -32,6 +39,26 @@ export interface Parsed {
   tags: string[];
   metrics: { key: string; value: number | null; text: string | null }[];
   habits: { key: string; done: boolean }[];
+  /** every person/place/tag with the paragraph it appears in (deduped) */
+  mentions: { kind: MentionKind; key: string; para: number }[];
+}
+
+const PARA_BREAK = /\n[ \t]*\n\s*/g;
+
+/** Start offsets of each paragraph in `body`. */
+export function paragraphStarts(body: string): number[] {
+  const starts = [0];
+  for (const m of body.matchAll(PARA_BREAK)) starts.push(m.index! + m[0].length);
+  return starts;
+}
+
+function paraOf(starts: number[], pos: number): number {
+  let lo = 0, hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (starts[mid] <= pos) lo = mid; else hi = mid - 1;
+  }
+  return lo;
 }
 
 const NAME = "[\\p{L}\\p{N}][\\p{L}\\p{N}_\\-]*";
@@ -52,26 +79,28 @@ export const toDisplay = (s: string) => trimName(s).replace(/[-_]+/g, " ");
 
 export function tokenize(body: string): Token[] {
   const tokens: Token[] = [];
+  const starts = paragraphStarts(body);
   for (const m of body.matchAll(TOKEN_RE)) {
     const start = m.index!;
     const raw = m[0];
     const end = start + raw.length;
+    const para = paraOf(starts, start);
     if (m[1]) {
-      tokens.push({ type: "person", start, end, raw, key: toKey(m[2]), name: toDisplay(m[2]) });
+      tokens.push({ type: "person", start, end, raw, para, key: toKey(m[2]), name: toDisplay(m[2]) });
     } else if (m[3]) {
-      tokens.push({ type: "place", start, end, raw, key: toKey(m[4]), name: toDisplay(m[4]) });
+      tokens.push({ type: "place", start, end, raw, para, key: toKey(m[4]), name: toDisplay(m[4]) });
     } else if (m[5]) {
       const k = toKey(m[6]);
-      tokens.push({ type: "tag", start, end, raw, key: k, name: k });
+      tokens.push({ type: "tag", start, end, raw, para, key: k, name: k });
     } else if (m[7] !== undefined) {
       const k = toKey(m[8]);
-      tokens.push({ type: "habit", start, end, raw, key: k, name: toDisplay(m[8]), value: m[7] === " " ? 0 : 1 });
+      tokens.push({ type: "habit", start, end, raw, para, key: k, name: toDisplay(m[8]), value: m[7] === " " ? 0 : 1 });
     } else if (m[9]) {
       const key = m[9];
       if (m[10] !== undefined) {
-        tokens.push({ type: "metric", start, end, raw, key, name: key, value: Number(m[10].replace(",", ".")) });
+        tokens.push({ type: "metric", start, end, raw, para, key, name: key, value: Number(m[10].replace(",", ".")) });
       } else {
-        tokens.push({ type: "metric", start, end, raw, key, name: key, text: m[11] });
+        tokens.push({ type: "metric", start, end, raw, para, key, name: key, text: m[11] });
       }
     }
   }
@@ -85,7 +114,11 @@ export function parse(body: string): Parsed {
   const tags = new Set<string>();
   const metrics = new Map<string, { value: number | null; text: string | null }>();
   const habits = new Map<string, boolean>();
+  const mentions = new Map<string, { kind: MentionKind; key: string; para: number }>();
   for (const t of tokens) {
+    if (t.type === "person" || t.type === "place" || t.type === "tag") {
+      mentions.set(`${t.type}|${t.key}|${t.para}`, { kind: t.type, key: t.key, para: t.para });
+    }
     if (t.type === "person" && !people.has(t.key)) people.set(t.key, t.name);
     if (t.type === "place" && !places.has(t.key)) places.set(t.key, t.name);
     if (t.type === "tag") tags.add(t.key);
@@ -99,6 +132,7 @@ export function parse(body: string): Parsed {
     tags: [...tags],
     metrics: [...metrics].map(([key, v]) => ({ key, ...v })),
     habits: [...habits].map(([key, done]) => ({ key, done })),
+    mentions: [...mentions.values()],
   };
 }
 

@@ -345,6 +345,7 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
               <li><span className="text-tok-tag">#tag</span> topic</li>
               <li><span className="text-tok-metric">key:value</span> metric (sleep:7.5h)</li>
               <li><span className="text-tok-habit">[x]habit</span> done · <span className="text-tok-habit">[ ]habit</span> missed</li>
+              <li className="pt-1 text-ink-3">blank line = new moment · only things in the same paragraph get linked</li>
             </ul>
           </Panel>
         </div>

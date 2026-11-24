@@ -56,6 +56,21 @@ mood:8 energy:6 sleep:7.5h steps:9200 spent:12,50 workout:run [x]meditate [ ]rea
 - `[x]` (or `[X]`) means done and `[ ]` means missed. If a habit isn't mentioned at all, that day counts as "not logged", not as missed.
 - The space after the bracket is optional: `[x] read` and `[x]read` both work.
 
+**Connections: why paragraphs matter**
+People, places and tags are connected only when they appear in the **same paragraph**. A paragraph is a block of text separated by a blank line. Connections drive the Graph, "Often with" and "Places together" on a person's page, "People here" on a place's page, and the topics shown on both.
+
+```
+Coffee with @Ana at !Cafe-Luso #coffee.      ← Ana, Cafe Luso and #coffee are linked
+
+Gym session at !Gym, alone. #fitness         ← Gym and #fitness are linked, Ana is not
+
+mood:7 sleep:8                               ← metrics belong to the whole day
+```
+
+So you can write one entry per day and still keep moments apart: start a new paragraph for each moment. Inside a paragraph, sentences don't matter. "Met @Ana. We walked to !Belem." still links Ana and Belem. Counts such as "Cafe Luso · 4" mean the number of entries in which the two share a paragraph.
+
+Metrics, habits and mood work at the **day** level, not per paragraph. "Mood together" on a person's page is the average mood of the days you mentioned them.
+
 **Days and edits**
 - You can write several entries on the same day. For charts and insights, a day's metric is the average of that day's values.
 - Editing an entry re-scans it. If you remove the last mention of a person, place or tag, it disappears too, unless you added notes or pinned a location for it.

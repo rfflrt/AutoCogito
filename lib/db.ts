@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { parse } from "./parser";
 
 export const DB_PATH = process.env.DIARY_DB
   ? path.resolve(process.env.DIARY_DB)
@@ -93,7 +94,43 @@ CREATE TABLE IF NOT EXISTS habit_logs (
   PRIMARY KEY (entry_id, name)
 );
 CREATE INDEX IF NOT EXISTS habit_logs_date ON habit_logs(date);
+
+-- where each person/place/tag appears, by paragraph; links are made within a paragraph
+CREATE TABLE IF NOT EXISTS entry_mentions (
+  entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+  para INTEGER NOT NULL,
+  kind TEXT NOT NULL, -- person | place | tag
+  ref_id INTEGER NOT NULL,
+  PRIMARY KEY (entry_id, para, kind, ref_id)
+);
+CREATE INDEX IF NOT EXISTS entry_mentions_ref ON entry_mentions(kind, ref_id);
 `;
+
+const SCHEMA_VERSION = 1;
+
+/** Insert paragraph-level mentions for one entry (ids must already exist). */
+export function writeMentions(d: Database.Database, entryId: number, body: string) {
+  for (const m of parse(body).mentions) {
+    const table = m.kind === "person" ? "people" : m.kind === "place" ? "places" : "tags";
+    const col = m.kind === "tag" ? "name" : "key";
+    d.prepare(`INSERT OR IGNORE INTO entry_mentions (entry_id, para, kind, ref_id)
+      SELECT ?, ?, ?, id FROM ${table} WHERE ${col} = ?`).run(entryId, m.para, m.kind, m.key);
+  }
+}
+
+export function migrate(d: Database.Database) {
+  const v = d.pragma("user_version", { simple: true }) as number;
+  if (v < 1) {
+    // backfill paragraph mentions for diaries created before v1
+    d.transaction(() => {
+      d.exec("DELETE FROM entry_mentions");
+      for (const e of d.prepare("SELECT id, body FROM entries").all() as { id: number; body: string }[]) {
+        writeMentions(d, e.id, e.body);
+      }
+    })();
+  }
+  if (v < SCHEMA_VERSION) d.pragma(`user_version = ${SCHEMA_VERSION}`);
+}
 
 export const DEFAULT_METRICS: {
   key: string; label: string; unit: string; type: "number" | "rating" | "text";
@@ -119,6 +156,7 @@ function open(): Database.Database {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.exec(SCHEMA);
+  migrate(db);
   const ins = db.prepare(
     `INSERT OR IGNORE INTO metric_defs (key,label,unit,type,min,max,higher_is_better,pinned,sort)
      VALUES (@key,@label,@unit,@type,@min,@max,@higher_is_better,@pinned,@sort)`,

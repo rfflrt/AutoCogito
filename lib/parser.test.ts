@@ -74,3 +74,25 @@ describe("setMetric / setHabit", () => {
     expect(tokenize(setHabit(b, "read", null)).length).toBe(0);
   });
 });
+
+describe("paragraphs", () => {
+  it("numbers paragraphs separated by blank lines", () => {
+    const body = "Morning with @Ana at !Cafe.\nStill morning #coffee\n\n  \nEvening at !Gym alone.\n\nmood:7";
+    const m = parse(body).mentions;
+    expect(m).toEqual([
+      { kind: "person", key: "ana", para: 0 },
+      { kind: "place", key: "cafe", para: 0 },
+      { kind: "tag", key: "coffee", para: 0 },
+      { kind: "place", key: "gym", para: 1 },
+    ]);
+    expect(tokenize(body).find((t) => t.type === "metric")?.para).toBe(2);
+  });
+
+  it("keeps one mention per paragraph but repeats across paragraphs", () => {
+    const m = parse("@Ana and @ana\n\n@Ana again").mentions;
+    expect(m).toEqual([
+      { kind: "person", key: "ana", para: 0 },
+      { kind: "person", key: "ana", para: 1 },
+    ]);
+  });
+});
