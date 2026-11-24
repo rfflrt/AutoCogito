@@ -50,7 +50,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="font-cond text-3xl font-semibold leading-none tabular-nums text-ink">{p.n}</div>
+                    <div className="dot text-[34px] text-ink">{p.n}</div>
                     <div className="hud-label !text-[9px]">mentions</div>
                   </div>
                 </div>

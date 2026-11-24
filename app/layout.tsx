@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Barlow, Barlow_Condensed, JetBrains_Mono, Noto_Serif_Display } from "next/font/google";
+import { Barlow, Barlow_Condensed, Doto, JetBrains_Mono, Noto_Serif_Display } from "next/font/google";
 import "./globals.css";
 import { Sidebar } from "@/components/hud/Sidebar";
 import { TopBar } from "@/components/hud/TopBar";
@@ -10,6 +10,8 @@ const serif = Noto_Serif_Display({ variable: "--font-serif", subsets: ["latin"],
 const barlow = Barlow({ variable: "--font-barlow", subsets: ["latin"], weight: ["400", "500", "600"] });
 const barlowCond = Barlow_Condensed({ variable: "--font-barlow-cond", subsets: ["latin"], weight: ["500", "600", "700", "800"] });
 const jbm = JetBrains_Mono({ variable: "--font-jbm", subsets: ["latin"] });
+// dot-matrix readouts; ROND axis rounds the dots
+const doto = Doto({ variable: "--font-doto", subsets: ["latin"], axes: ["ROND"] });
 
 export const metadata: Metadata = {
   title: "AutoCogto",
@@ -19,7 +21,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // font variables live on <html> so the theme tokens defined on :root can resolve them
-    <html lang="en" className={`${serif.variable} ${barlow.variable} ${barlowCond.variable} ${jbm.variable}`}>
+    <html lang="en" className={`${serif.variable} ${barlow.variable} ${barlowCond.variable} ${jbm.variable} ${doto.variable}`}>
       <body className="antialiased">
         <div className="relative z-10 flex min-h-screen">
           <Sidebar />

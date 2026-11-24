@@ -26,8 +26,9 @@ const PROMPTS = [
 ];
 
 const tokCls: Record<Token["type"], string> = {
-  person: "text-tok-person bg-tok-person/10",
-  place: "text-tok-place bg-tok-place/10",
+  // overlay must keep glyph widths identical to the textarea: underline/background only, no weight change
+  person: "text-tok-person bg-white/10 underline underline-offset-4",
+  place: "text-tok-place bg-white/10 underline decoration-dotted underline-offset-4",
   tag: "text-tok-tag",
   metric: "text-tok-metric",
   habit: "text-tok-habit",

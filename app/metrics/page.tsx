@@ -66,7 +66,7 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
               className={`hud-panel block p-3 transition-colors ${active ? "!border-neon" : "hover:border-line-strong"}`}>
               <div className="hud-label">{d.label}</div>
               <div className="mt-1 flex items-end justify-between">
-                <span className="font-cond text-2xl font-semibold tabular-nums text-ink">{fmtNum(last?.value)}<span className="text-xs text-ink-3">{d.unit}</span></span>
+                <span className="dot text-[30px] text-ink">{fmtNum(last?.value)}<span className="text-xs text-ink-3">{d.unit}</span></span>
                 <Sparkline values={s.map((x) => x.value)} width={60} height={22} color={active ? "var(--color-neon)" : "var(--color-ink-3)"} />
               </div>
             </Link>
@@ -143,7 +143,7 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
                     <span className="text-ink">{h.name}</span>
                     <span className="text-ink-3">{Math.round((h.done / h.n) * 100)}% · streak <span className="text-ink">{habitStreak(h.name)}</span></span>
                   </div>
-                  <Meter value={h.done} max={h.n} color="#0aa2c0" />
+                  <Meter value={h.done} max={h.n} color="#f2f2f2" />
                 </li>
               ))}
             </ul>
@@ -178,7 +178,7 @@ function Stat({ label, value, cls = "" }: { label: string; value: string; cls?: 
   return (
     <div>
       <div className="hud-label">{label}</div>
-      <div className={`font-cond text-3xl font-semibold tabular-nums text-ink ${cls}`}>{value}</div>
+      <div className={`dot text-[40px] text-ink ${cls}`}>{value}</div>
     </div>
   );
 }

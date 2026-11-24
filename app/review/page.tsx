@@ -48,7 +48,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
             {big.map((b, i) => (
               <div key={b.label} className="hud-panel hud-boot p-5" style={{ animationDelay: `${i * 60}ms` }}>
                 <div className="hud-label">{b.label}</div>
-                <div className="mt-1 font-cond text-4xl font-semibold tabular-nums text-ink md:text-5xl">{b.value}</div>
+                <div className="dot mt-2 text-5xl text-ink md:text-6xl">{b.value}</div>
                 {b.unit && <div className="font-mono text-xs text-ink-3">{b.unit}</div>}
               </div>
             ))}
@@ -92,7 +92,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                 {r.habits.map((h) => (
                   <div key={h.name}>
                     <div className="mb-1 flex justify-between font-mono text-xs"><span className="text-ink">{h.name}</span><span className="text-ink-3">{h.done}/{h.n} · {Math.round((h.done / h.n) * 100)}%</span></div>
-                    <Meter value={h.done} max={h.n} color="#0aa2c0" />
+                    <Meter value={h.done} max={h.n} color="#f2f2f2" />
                   </div>
                 ))}
               </div>

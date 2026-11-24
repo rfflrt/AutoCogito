@@ -52,7 +52,7 @@ export function Empty({ children, href, cta }: { children: React.ReactNode; href
 export function Meter({ value, max = 1, color = "var(--color-neon)" }: { value: number; max?: number; color?: string }) {
   const pct = Math.max(0, Math.min(1, value / max)) * 100;
   return (
-    <div className="h-2 w-full" style={{ background: "repeating-linear-gradient(90deg, rgb(255 122 0 / 0.14) 0 6px, transparent 6px 8px)" }}>
+    <div className="h-2 w-full" style={{ background: "repeating-linear-gradient(90deg, rgb(255 255 255 / 0.1) 0 6px, transparent 6px 8px)" }}>
       <div className="h-full" style={{ width: `${pct}%`, background: `repeating-linear-gradient(90deg, ${color} 0 6px, transparent 6px 8px)` }} />
     </div>
   );

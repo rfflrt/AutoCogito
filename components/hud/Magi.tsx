@@ -2,10 +2,11 @@ import type { MagiResult, MagiSystem, Verdict } from "@/lib/magi";
 import { fmtNum } from "./viz";
 
 const STATE: Record<Verdict, { band: string; text: string; word: string }> = {
-  nominal: { band: "#3ddc84", text: "#000", word: "Nominal" },
-  watch: { band: "#ff7a00", text: "#000", word: "Watch" },
-  alert: { band: "#ff1f1f", text: "#fff", word: "Alert" },
-  nodata: { band: "#4a453e", text: "#f4f1ea", word: "No data" },
+  // mono instrument: nominal is plain white; colour only when something needs you
+  nominal: { band: "#f2f2f2", text: "#000", word: "Nominal" },
+  watch: { band: "#ffb020", text: "#000", word: "Watch" },
+  alert: { band: "#ff2a2a", text: "#000", word: "Alert" },
+  nodata: { band: "#3a3a3a", text: "#f2f2f2", word: "No data" },
 };
 
 type Cut = "bottom" | "top-right" | "top-left";
@@ -31,8 +32,8 @@ function Unit({ s, cut }: { s: MagiSystem; cut: Cut }) {
             {s.readings.map((r) => (
               <div key={r.label} className="border-l-2 border-line pl-2">
                 <dt className="hud-label">{r.label}</dt>
-                <dd className="sys text-[34px] leading-none tabular-nums text-ink">
-                  {fmtNum(r.value)}<span className="ml-1 text-sm text-ink-3">{r.value === null ? "" : r.unit}</span>
+                <dd className="dot text-[46px] text-ink">
+                  {fmtNum(r.value)}<span className="sys ml-1 text-sm text-ink-3">{r.value === null ? "" : r.unit}</span>
                 </dd>
               </div>
             ))}
@@ -49,10 +50,10 @@ function Unit({ s, cut }: { s: MagiSystem; cut: Cut }) {
 function Hub({ nominal, judged }: { nominal: number; judged: number }) {
   return (
     <svg viewBox="0 0 160 140" className="h-full w-full" role="img" aria-label={`MAGI consensus ${nominal} of ${judged} nominal`}>
-      <polygon points="40,2 120,2 158,70 120,138 40,138 2,70" fill="#000" stroke="#ff7a00" strokeWidth="3" />
-      <polygon points="46,12 114,12 147,70 114,128 46,128 13,70" fill="none" stroke="#ff7a00" strokeOpacity="0.35" strokeWidth="1" />
-      <text x="80" y="52" textAnchor="middle" fill="#ff7a00" fontSize="22" fontWeight="700" letterSpacing="4" style={{ fontFamily: "var(--font-barlow-cond)" }}>MAGI</text>
-      <text x="80" y="100" textAnchor="middle" fill="#f4f1ea" fontSize="44" fontWeight="700" style={{ fontFamily: "var(--font-barlow-cond)" }}>
+      <polygon points="40,2 120,2 158,70 120,138 40,138 2,70" fill="#000" stroke="#f2f2f2" strokeWidth="2" />
+      <polygon points="46,12 114,12 147,70 114,128 46,128 13,70" fill="none" stroke="#f2f2f2" strokeOpacity="0.3" strokeWidth="1" strokeDasharray="2 3" />
+      <text x="80" y="52" textAnchor="middle" fill="#ababab" fontSize="22" fontWeight="700" letterSpacing="4" style={{ fontFamily: "var(--font-barlow-cond)" }}>MAGI</text>
+      <text x="80" y="102" textAnchor="middle" fill="#f2f2f2" fontSize="46" fontWeight="900" style={{ fontFamily: "var(--font-doto)", fontVariationSettings: '"ROND" 100, "wght" 900' }}>
         {judged ? `${nominal}/${judged}` : "—"}
       </text>
     </svg>
@@ -80,7 +81,7 @@ export function Magi({ data }: { data: MagiResult }) {
       <div className="relative grid gap-4 lg:block lg:h-[600px]">
         <svg className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           {[[50, 42, 50, 55], [44, 68, 40, 72], [56, 68, 60, 72]].map(([x1, y1, x2, y2]) => (
-            <line key={`${x1}${y1}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ff7a00" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            <line key={`${x1}${y1}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#f2f2f2" strokeOpacity="0.6" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
           ))}
         </svg>
         <div className="lg:absolute lg:left-[26%] lg:top-0 lg:h-[252px] lg:w-[48%]"><Unit s={body} cut="bottom" /></div>

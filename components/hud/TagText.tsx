@@ -2,9 +2,9 @@ import Link from "next/link";
 import { segments, type Token } from "@/lib/parser";
 
 const cls: Record<Token["type"], string> = {
-  person: "text-tok-person",
-  place: "text-tok-place",
-  tag: "text-tok-tag",
+  person: "text-tok-person font-semibold underline decoration-1 underline-offset-4",
+  place: "text-tok-place font-semibold underline decoration-dotted decoration-1 underline-offset-4",
+  tag: "text-tok-tag italic",
   metric: "text-tok-metric font-mono text-[0.9em]",
   habit: "text-tok-habit font-mono text-[0.9em]",
 };

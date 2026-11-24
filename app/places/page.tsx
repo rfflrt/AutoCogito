@@ -33,7 +33,7 @@ export default async function PlacesPage() {
                     <div className="truncate font-semibold text-ink group-hover:text-tok-place">{p.name}</div>
                     <div className="font-mono text-[11px] text-ink-3">{p.last ? `last ${daysBetween(p.last, t)}d ago` : "—"}{p.lat === null ? " · unpinned" : ""}</div>
                   </div>
-                  <div className="font-cond text-2xl font-semibold tabular-nums text-ink">{p.n}</div>
+                  <div className="dot text-[30px] text-ink">{p.n}</div>
                 </div>
                 <div className="mt-2"><Meter value={p.n} max={max} color="var(--color-tok-place)" /></div>
               </Link>

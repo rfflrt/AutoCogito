@@ -1,9 +1,9 @@
-/** Shared chart colors (validated categorical palette on #000; orange leads). */
-export const VIZ = ["#e0650f", "#c650d9", "#3aa04a", "#5b6ff0", "#0aa2c0"];
+/** Mono instrument: data is white; secondary series step down in grey. */
+export const VIZ = ["#f2f2f2", "#9a9a9a", "#cfcfcf", "#6e6e6e", "#f2f2f2"];
 export const SURFACE = "#000000";
-export const GRID = "rgba(255,122,0,0.14)";
-export const AXIS = "#8a8275";
-export const INK2 = "#bdb6a9";
+export const GRID = "rgba(255,255,255,0.1)";
+export const AXIS = "#767676";
+export const INK2 = "#ababab";
 
 function hexToRgb(h: string): [number, number, number] {
   const n = parseInt(h.slice(1), 16);
@@ -17,15 +17,13 @@ export function mix(a: string, b: string, t: number): string {
 }
 
 /** Sequential: one hue, dim -> bright on the dark surface. */
-export function seq(t: number, hue = "#ff7a00"): string {
-  return mix("#2b1400", hue, Math.max(0, Math.min(1, t)));
+export function seq(t: number, hue = "#f2f2f2"): string {
+  return mix("#1c1c1c", hue, Math.max(0, Math.min(1, t)));
 }
 
-/** Diverging: purple (low) — neutral grey — orange (high). */
+/** Mood scale in a mono instrument: dim (low) to bright (high). */
 export function div(t: number): string {
-  const mid = "#3d3a35";
-  if (t < 0.5) return mix("#9a5cf0", mid, t / 0.5);
-  return mix(mid, "#ff7a00", (t - 0.5) / 0.5);
+  return mix("#2a2a2a", "#f2f2f2", Math.max(0, Math.min(1, t)));
 }
 
 /** Map a metric value to [0,1] using its definition range or observed range. */

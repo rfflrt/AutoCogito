@@ -16,7 +16,7 @@ const RANGES = [30, 90, 180];
 const STRIP_H = 72;
 const LEFT = 104;
 const RIGHT = 132;
-const SIG = "#ff7a00";
+const SIG = "#f2f2f2";
 
 /** Stacked oscilloscope strips with one shared crosshair. */
 export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
@@ -37,6 +37,7 @@ export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
   const plotW = Math.max(120, w - LEFT - RIGHT);
   const x = (d: string) => LEFT + (daysBetween(start, d) / (range - 1)) * plotW;
   const H = strips.length * STRIP_H;
+  const dotR = range > 120 ? 1.5 : range > 45 ? 2 : 3;
 
   const prepared = useMemo(() => strips.map((s) => {
     const pts = s.data.filter((p) => p.date >= start && p.date <= end);
@@ -111,24 +112,36 @@ export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
               <g key={s.key}>
                 <rect x={LEFT} y={top + 4} width={plotW} height={STRIP_H - 8} fill="none" stroke={SIG} strokeOpacity={0.22} />
                 <line x1={LEFT} x2={LEFT + plotW} y1={top + STRIP_H / 2} y2={top + STRIP_H / 2} stroke={SIG} strokeOpacity={0.14} strokeDasharray="2 4" />
-                {i > 0 && <line x1={0} x2={w} y1={top} y2={top} stroke="rgba(255,122,0,0.3)" />}
-                <text x={0} y={top + 30} fill="#f4f1ea" fontSize={16} fontWeight={700} letterSpacing="1" style={{ fontFamily: "var(--font-barlow-cond)", textTransform: "uppercase" }}>{s.label}</text>
-                <text x={0} y={top + 48} fill="#8a8275" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
+                {i > 0 && <line x1={0} x2={w} y1={top} y2={top} stroke="rgba(255,255,255,0.16)" />}
+                <text x={0} y={top + 30} fill="#f2f2f2" fontSize={16} fontWeight={700} letterSpacing="1" style={{ fontFamily: "var(--font-barlow-cond)", textTransform: "uppercase" }}>{s.label}</text>
+                <text x={0} y={top + 48} fill="#767676" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
                   {s.domain ? `${s.domain[0]}–${s.domain[1]}` : `${fmtNum(s.lo, 0)}–${fmtNum(s.hi, 0)}`}{s.unit && !s.unit.startsWith("/") ? ` ${s.unit}` : ""}
                 </text>
-                <path d={d} fill="none" stroke={SIG} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                {hover && hv !== undefined && <rect x={x(hover) - 4} y={y(hv) - 4} width={8} height={8} fill="#f4f1ea" stroke="#000" strokeWidth={2} />}
-                <text x={LEFT + plotW + 16} y={top + 38} fill="#f4f1ea" fontSize={34} fontWeight={700} style={{ fontFamily: "var(--font-barlow-cond)" }} className="tabular-nums">
-                  {fmtNum(shown)}<tspan fontSize={13} fill="#8a8275" dx={3}>{shown === null ? "" : s.unit}</tspan>
+                {/* faint trace + one dot per logged day: a dot-matrix plot */}
+                <path d={d} fill="none" stroke={SIG} strokeOpacity={0.3} strokeWidth={1} strokeLinejoin="round" />
+                {s.pts.map((p) => (
+                  <rect key={p.date} x={x(p.date) - dotR} y={y(p.value) - dotR} width={dotR * 2} height={dotR * 2} fill={SIG}
+                    fillOpacity={hover && hover !== p.date ? 0.55 : 1} />
+                ))}
+                {hover && hv !== undefined && <rect x={x(hover) - 6} y={y(hv) - 6} width={12} height={12} fill="none" stroke="#f2f2f2" strokeWidth={1.5} />}
+                <text x={LEFT + plotW + 16} y={top + 38} fill="#f2f2f2" fontSize={36} fontWeight={900} style={{ fontFamily: "var(--font-doto)", fontVariationSettings: '"ROND" 100, "wght" 900' }}>
+                  {fmtNum(shown)}<tspan fontSize={13} fill="#767676" dx={3}>{shown === null ? "" : s.unit}</tspan>
                 </text>
-                <text x={LEFT + plotW + 16} y={top + 56} fill="#8a8275" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
+                <text x={LEFT + plotW + 16} y={top + 56} fill="#767676" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
                   {hover ? (hv === undefined ? "not logged" : "on this day") : `7-day avg ${fmtNum(s.avg7)}`}
                 </text>
               </g>
             );
           })}
-          {hover && <line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="#f4f1ea" strokeWidth={1} />}
+          {hover && <line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="#f2f2f2" strokeWidth={1} />}
         </svg>
+        {/* time ruler */}
+        <div className="relative mt-1 h-6" style={{ marginLeft: LEFT, width: plotW }} aria-hidden>
+          <div className="hud-ruler absolute inset-x-0 top-0 h-2.5" />
+          <span className="sys absolute left-0 top-3 text-[11px] text-ink-3">−{range}d</span>
+          <span className="sys absolute left-1/2 top-3 -translate-x-1/2 text-[11px] text-ink-3">−{Math.round(range / 2)}d</span>
+          <span className="sys absolute right-0 top-3 text-[11px] text-ink">Today</span>
+        </div>
       </div>
     </section>
   );

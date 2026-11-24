@@ -25,15 +25,15 @@ export function LimitClock({ logged }: { logged: boolean }) {
   const s = left === null ? null : Math.floor(left / 1000);
   const text = s === null ? "--:--:--" : `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
   const urgent = !logged && s !== null && s < 3 * 3600;
-  const color = logged ? "#3ddc84" : urgent ? "#ff1f1f" : "#ff7a00";
+  const color = logged ? "#ababab" : urgent ? "#ff2a2a" : "#f2f2f2";
 
   return (
-    <div className="border-2 px-3 pb-1 pt-1.5" style={{ borderColor: color }} suppressHydrationWarning>
+    <div className="border px-3 pb-2 pt-1.5" style={{ borderColor: color }} suppressHydrationWarning>
       <div className="sys flex items-center justify-between gap-6 text-xs" style={{ color }}>
         <span>{logged ? "Logged today" : "Time left to log today"}</span>
         <span className={urgent ? "hud-pulse" : ""}>{logged ? "Complete" : urgent ? "Limit" : "Active"}</span>
       </div>
-      <div className="sys text-[52px] leading-none tabular-nums" style={{ color: logged ? "#8a8275" : color }}>{text}</div>
+      <div className="dot mt-1 text-[56px]" style={{ color }}>{text}</div>
     </div>
   );
 }

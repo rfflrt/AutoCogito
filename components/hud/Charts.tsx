@@ -98,7 +98,7 @@ export function Bars({
         <CartesianGrid stroke={GRID} vertical={false} />
         <XAxis dataKey="label" {...axisProps} tickFormatter={labelFmt} minTickGap={8} />
         <YAxis width={44} {...axisProps} allowDecimals={false} tickFormatter={(v) => fmtNum(v, 0)} />
-        <Tooltip content={<Tip unit={unit} labelFmt={labelFmt} />} cursor={{ fill: "rgba(255,122,0,0.1)" }} />
+        <Tooltip content={<Tip unit={unit} labelFmt={labelFmt} />} cursor={{ fill: "rgba(255,255,255,0.08)" }} />
         <Bar dataKey="value" name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>

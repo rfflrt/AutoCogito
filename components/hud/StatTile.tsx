@@ -30,7 +30,7 @@ export function StatTile({
       <div className="hud-label !text-sig">{label}</div>
       <div className="mt-2 flex items-end justify-between gap-2">
         <div>
-          <span className="font-cond text-4xl font-semibold leading-none tabular-nums text-ink">{typeof value === "number" ? fmtNum(value) : value ?? "—"}</span>
+          <span className="dot text-[40px] text-ink">{typeof value === "number" ? fmtNum(value) : value ?? "—"}</span>
           {unit && <span className="ml-1 font-mono text-xs text-ink-3">{unit}</span>}
         </div>
         {spark && <Sparkline values={spark} width={90} height={30} />}
