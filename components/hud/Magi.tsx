@@ -108,10 +108,13 @@ export function Magi({ data, n = 1 }: { data: MagiResult; n?: number }) {
           </div>
         </div>
 
-        {/* connectors to the hub */}
+        {/* links between neighbouring cores: chamfer to chamfer, and between the two lower cores */}
         <svg className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-          {[[50, 41, 50, 51.5], [43, 59, 38.5, 63.5], [57, 59, 61.5, 63.5]].map(([x1, y1, x2, y2]) => (
-            <line key={`${x1}${y1}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ff6a3d" strokeOpacity="0.8" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          {[[27.5, 37.5, 37.8, 62.5], [72.5, 37.5, 62.2, 62.5], [40, 81, 60, 81]].map(([x1, y1, x2, y2]) => (
+            <g key={`${x1}${y1}`}>
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ff6a3d" strokeWidth="5" strokeOpacity="0.14" vectorEffect="non-scaling-stroke" />
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ff6a3d" strokeWidth="1.5" strokeOpacity="0.9" vectorEffect="non-scaling-stroke" />
+            </g>
           ))}
         </svg>
 
