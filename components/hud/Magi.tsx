@@ -1,6 +1,7 @@
 import type { MagiResult, MagiSystem, Verdict } from "@/lib/magi";
 import { fmtNum } from "./viz";
 import { Panel } from "./Panel";
+import { MagiLinks } from "./MagiLinks";
 
 /** Verdicts as the MAGI would stamp them. */
 const STATE: Record<Verdict, { color: string; word: string; kanji: string; vote: string }> = {
@@ -108,25 +109,17 @@ export function Magi({ data, n = 1 }: { data: MagiResult; n?: number }) {
           </div>
         </div>
 
-        {/* links between neighbouring cores: chamfer to chamfer, and between the two lower cores */}
-        <svg className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-          {[[27.5, 37.5, 37.8, 62.5], [72.5, 37.5, 62.2, 62.5], [40, 81, 60, 81]].map(([x1, y1, x2, y2]) => (
-            <g key={`${x1}${y1}`}>
-              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ff6a3d" strokeWidth="5" strokeOpacity="0.14" vectorEffect="non-scaling-stroke" />
-              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ff6a3d" strokeWidth="1.5" strokeOpacity="0.9" vectorEffect="non-scaling-stroke" />
-            </g>
-          ))}
-        </svg>
 
         <div className="lg:absolute lg:left-[25%] lg:top-0 lg:h-[230px] lg:w-[50%]"><Core s={by.bonds} cut="bottom" /></div>
 
-        <div className="hidden lg:absolute lg:left-1/2 lg:top-[292px] lg:block lg:-translate-x-1/2 lg:text-center">
+        <div className="hidden lg:absolute lg:left-1/2 lg:top-[262px] lg:block lg:-translate-x-1/2 lg:text-center">
           <div className="title-card text-[46px] leading-none tracking-[0.12em] text-sig neon-text">MAGI</div>
           <div className="sys mt-1 text-[10px] text-ink-2">{judged.length ? `${data.nominal} / ${judged.length} nominal` : "Awaiting data"}</div>
         </div>
 
         <div className="lg:absolute lg:bottom-0 lg:left-0 lg:h-[230px] lg:w-[40%]"><Core s={by.body} cut="top-right" /></div>
         <div className="lg:absolute lg:bottom-0 lg:right-0 lg:h-[230px] lg:w-[40%]"><Core s={by.mind} cut="top-left" /></div>
+        <MagiLinks H={560} TOP_H={230} LOW_H={230} C={C} />
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 border px-4 py-2" role="status"

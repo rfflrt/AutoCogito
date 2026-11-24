@@ -54,6 +54,19 @@ body {
   color: var(--color-ink);
 }
 
+/* faint green survey grid behind everything */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgb(197 224 155 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(197 224 155 / 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
 body {
   font-family: var(--font-mono);
   font-size: 14px;
