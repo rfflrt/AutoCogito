@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Banner, BannerStat, PageHeader, Panel } from "@/components/hud/Panel";
 import { Columns, lastMonths } from "@/components/hud/Columns";
 import { NotesEditor } from "@/components/hud/NotesEditor";
+import { RenameEntity } from "@/components/hud/RenameEntity";
 import { TagText } from "@/components/hud/TagText";
 import { listEntries, listPeople, personDetail } from "@/lib/repo";
 import { daysBetween, fmtDate, today } from "@/lib/dates";
@@ -30,6 +31,7 @@ export default async function PersonPage({ params }: { params: Promise<{ key: st
         crumb={`Bonds / Personnel file ${file}`}
         title={p.name}
         sub={<>{p.name}{p.first && <> · first recorded {fmtDate(p.first, { day: "numeric", month: "long", year: "numeric" })}</>}</>}
+        right={<RenameEntity kind="person" entityKey={key} name={p.name} mentions={p.n} />}
       />
 
       <Banner className="mb-6">

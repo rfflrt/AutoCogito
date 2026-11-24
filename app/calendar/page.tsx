@@ -6,15 +6,31 @@ import { parse } from "@/lib/parser";
 import { entryTime, entryTitle, firstPara } from "@/lib/entryText";
 import { MONTHS, pad, parseYmd, today } from "@/lib/dates";
 import { fmtNum, moodTint, pad2 } from "@/components/hud/viz";
+import { WeekView, weekStart } from "./WeekView";
 
 export const dynamic = "force-dynamic";
 
 const FULL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS_PL = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string; d?: string }> }) {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string; d?: string; view?: string; w?: string }> }) {
   const sp = await searchParams;
   const t = today();
+  const isDate = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const toggle = (week: boolean) => (
+    <nav className="mt-5 flex gap-1" aria-label="Calendar view">
+      <Link href={`/calendar${sp.d ? `?d=${sp.d}` : ""}`} className={`sys px-3 py-1 text-[10px] ${week ? "text-sig hover:text-ink" : "glass text-white"}`}>Month</Link>
+      <Link href={`/calendar?view=week&w=${weekStart(isDate(sp.d) ? sp.d! : isDate(sp.w) ? sp.w! : t)}`} className={`sys px-3 py-1 text-[10px] ${week ? "glass text-white" : "text-sig hover:text-ink"}`}>Week</Link>
+    </nav>
+  );
+  if (sp.view === "week") {
+    return (
+      <>
+        <PageHeader crumb="Archive / Temporal matrix" title="Calendar" sub="Seven days, side by side." right={toggle(true)} />
+        <WeekView start={weekStart(isDate(sp.w) ? sp.w! : t)} />
+      </>
+    );
+  }
   const selected = sp.d && /^\d{4}-\d{2}-\d{2}$/.test(sp.d) ? sp.d : t;
   const month = sp.m && /^\d{4}-\d{2}$/.test(sp.m) ? sp.m : selected.slice(0, 7);
   const [y, m] = month.split("-").map(Number);
@@ -57,7 +73,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader crumb="Archive / Temporal matrix" title="Calendar" sub="A month of small signals. A pattern begins to emerge." />
+      <PageHeader crumb="Archive / Temporal matrix" title="Calendar" sub="A month of small signals. A pattern begins to emerge." right={toggle(false)} />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
           <div className="mb-5 flex flex-wrap items-center gap-6">

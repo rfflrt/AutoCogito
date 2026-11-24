@@ -15,6 +15,7 @@ export async function PUT(req: Request) {
     key: m.key, label: String(m.label || m.key), unit: String(m.unit ?? ""),
     type: ["number", "rating", "text"].includes(m.type) ? m.type : "number",
     min: num(m.min), max: num(m.max), higher_is_better: m.higher_is_better ? 1 : 0, pinned: m.pinned ? 1 : 0,
+    ...(m.target !== undefined ? { target: num(m.target) } : {}),
     ...(m.sort !== undefined ? { sort: Number(m.sort) } : {}),
   });
   return NextResponse.json({ ok: true });

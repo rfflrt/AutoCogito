@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Banner, BannerStat, PageHeader, Panel } from "@/components/hud/Panel";
 import { Columns, lastMonths } from "@/components/hud/Columns";
 import { NotesEditor } from "@/components/hud/NotesEditor";
+import { RenameEntity } from "@/components/hud/RenameEntity";
 import { PlaceMap } from "@/components/hud/PlaceMap";
 import { TagText, TokenRow } from "@/components/hud/TagText";
 import { entryTokens } from "@/components/hud/EntryCard";
@@ -33,6 +34,7 @@ export default async function PlacePage({ params }: { params: Promise<{ key: str
         crumb={`Spatial / Location file ${file}`}
         title={p.name}
         sub={<>{p.name}{p.first && <> · first visit {fmtDate(p.first, { day: "numeric", month: "long", year: "numeric" })}</>}</>}
+        right={<RenameEntity kind="place" entityKey={key} name={p.name} mentions={p.n} />}
       />
 
       <Banner className="mb-6">

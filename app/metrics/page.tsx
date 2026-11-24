@@ -108,8 +108,12 @@ function SignalCard({ def, n, from, to, href, active }: { def: MetricDef & { n: 
 
   // chart
   const W = 560, H = 80, L = 30;
-  const lo = def.type === "rating" && def.min !== null ? def.min : Math.min(...series.map((s) => s.value));
-  const hi = def.type === "rating" && def.max !== null ? def.max : Math.max(...series.map((s) => s.value));
+  const tgt = def.target;
+  const withT = tgt === null ? series.map((s) => s.value) : [...series.map((s) => s.value), tgt];
+  const lo = def.type === "rating" && def.min !== null ? def.min : Math.min(...withT);
+  const hi = def.type === "rating" && def.max !== null ? def.max : Math.max(...withT);
+  const onTarget = (v: number) => (def.higher_is_better ? v >= tgt! : v <= tgt!);
+  const met = tgt === null ? 0 : series.filter((s) => onTarget(s.value)).length;
   const span = Math.max(1, daysBetween(from, to));
   const x = (d: string) => L + (daysBetween(from, d) / span) * (W - L);
   const y = (v: number) => 6 + (1 - (v - lo) / (hi - lo || 1)) * (H - 12);
@@ -125,12 +129,24 @@ function SignalCard({ def, n, from, to, href, active }: { def: MetricDef & { n: 
           <span className="sys text-[10px]" style={{ color }}>
             {delta === null || Math.abs(delta) < 0.05 ? "≈ baseline" : `${delta > 0 ? "↑" : "↓"} ${fmtNum(Math.abs(delta))}${unit} / baseline`}
           </span>
+          {tgt !== null && series.length > 0 && (
+            <span className="sys ml-auto text-right text-[10px] leading-tight text-ink-2">
+              On target<br />
+              <span className={met / series.length >= 0.7 ? "text-data" : met / series.length >= 0.4 ? "text-warn" : "text-sig"}>{met} / {series.length} days · {Math.round((met / series.length) * 100)}%</span>
+            </span>
+          )}
         </div>
         {series.length > 1 ? (
           <svg viewBox={`0 0 ${W} ${H + 22}`} className="mt-3 block w-full" role="img" aria-label={`${def.label} over the selected range`}>
             {[0, 0.5, 1].map((f) => <line key={f} x1={L} x2={W} y1={6 + f * (H - 12)} y2={6 + f * (H - 12)} stroke="#c5e09b" strokeOpacity={f === 0.5 ? 0.05 : 0.1} />)}
             <text x={0} y={10} fill="#5f6a60" fontSize={9} style={{ fontFamily: "var(--font-plex-mono)" }}>{fmtNum(hi, 0)}</text>
             <text x={0} y={H - 4} fill="#5f6a60" fontSize={9} style={{ fontFamily: "var(--font-plex-mono)" }}>{fmtNum(lo, 0)}</text>
+            {tgt !== null && (
+              <g>
+                <line x1={L} x2={W} y1={y(tgt)} y2={y(tgt)} stroke="#ff6a3d" strokeWidth={1} strokeDasharray="4 4" />
+                <text x={W} y={y(tgt) - 4} textAnchor="end" fill="#ff6a3d" fontSize={9} style={{ fontFamily: "var(--font-plex-mono)" }}>TARGET {def.higher_is_better ? "≥" : "≤"} {fmtNum(tgt)}</text>
+              </g>
+            )}
             <path d={path} fill="none" stroke={color} strokeWidth={1.4} strokeLinejoin="round" />
             {ticks.map((d, i) => (
               <text key={d} x={x(d)} y={H + 16} fill="#5f6a60" fontSize={9} textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"} style={{ fontFamily: "var(--font-plex-mono)" }}>
@@ -164,7 +180,7 @@ function Detail({ def, range, from, numeric, vsKey }: { def: MetricDef; range: s
             <div key={k}><div className="sys text-[10px] text-ink-3">{k}</div><div className="num text-[30px] text-data">{v}</div></div>
           ))}
         </div>
-        {series.length > 1 ? <TimeSeries data={series} unit={def.unit} domain={domain} name={def.label} height={240} /> : <p className="text-[12px] text-ink-3">Need at least two days of data.</p>}
+        {series.length > 1 ? <TimeSeries data={series} unit={def.unit} domain={domain} name={def.label} height={240} target={def.target} /> : <p className="text-[12px] text-ink-3">Need at least two days of data.</p>}
       </Panel>
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title={`${def.label} by weekday`}>

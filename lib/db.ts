@@ -104,9 +104,25 @@ CREATE TABLE IF NOT EXISTS entry_mentions (
   PRIMARY KEY (entry_id, para, kind, ref_id)
 );
 CREATE INDEX IF NOT EXISTS entry_mentions_ref ON entry_mentions(kind, ref_id);
+
+-- named groups of entries ("Kyoto trip"): hand-picked entries, plus every entry in an optional date range
+CREATE TABLE IF NOT EXISTS collections (
+  id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  date_from TEXT,
+  date_to TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS collection_entries (
+  collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+  PRIMARY KEY (collection_id, entry_id)
+);
 `;
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /** Insert paragraph-level mentions for one entry (ids must already exist). */
 export function writeMentions(d: Database.Database, entryId: number, body: string) {
@@ -128,6 +144,11 @@ export function migrate(d: Database.Database) {
         writeMentions(d, e.id, e.body);
       }
     })();
+  }
+  if (v < 2) {
+    // v2: optional per-metric target ("at least" when higher is better, otherwise "at most")
+    const cols = d.prepare("PRAGMA table_info(metric_defs)").all() as { name: string }[];
+    if (!cols.some((c) => c.name === "target")) d.exec("ALTER TABLE metric_defs ADD COLUMN target REAL");
   }
   if (v < SCHEMA_VERSION) d.pragma(`user_version = ${SCHEMA_VERSION}`);
 }
@@ -212,7 +233,9 @@ export function ensureDailyBackup() {
 export function preImportBackup(): string {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const target = path.join(BACKUP_DIR, `${BASE}-pre-import-${stamp}.db`);
+  // two imports in the same second must not collide (VACUUM INTO refuses to overwrite)
+  let target = path.join(BACKUP_DIR, `${BASE}-pre-import-${stamp}.db`);
+  for (let i = 2; fs.existsSync(target); i++) target = path.join(BACKUP_DIR, `${BASE}-pre-import-${stamp}-${i}.db`);
   db().prepare("VACUUM INTO ?").run(target);
   prune(`${BASE}-pre-import-`, KEEP_PRE_IMPORT);
   return target;

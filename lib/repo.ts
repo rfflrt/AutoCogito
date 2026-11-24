@@ -1,6 +1,6 @@
 import { db, ensureDailyBackup, preImportBackup, writeMentions } from "./db";
 import { addDays, daysBetween, parseYmd, today } from "./dates";
-import { parse } from "./parser";
+import { parse, tokenize } from "./parser";
 
 export interface Entry {
   id: number;
@@ -24,6 +24,8 @@ export interface MetricDef {
   higher_is_better: number;
   pinned: number;
   sort: number;
+  /** goal: at least this when higher_is_better, at most this otherwise */
+  target: number | null;
 }
 
 /* ------------------------------------------------------------------ write */
@@ -110,11 +112,11 @@ export function updatePlace(key: string, fields: { notes?: string; name?: string
 
 export function saveMetricDef(m: Partial<MetricDef> & { key: string }) {
   const cur = db().prepare("SELECT * FROM metric_defs WHERE key=?").get(m.key) as MetricDef | undefined;
-  const v = { label: m.key, unit: "", type: "number", min: null, max: null, higher_is_better: 1, pinned: 0, sort: 100, ...cur, ...m };
-  db().prepare(`INSERT INTO metric_defs (key,label,unit,type,min,max,higher_is_better,pinned,sort)
-    VALUES (@key,@label,@unit,@type,@min,@max,@higher_is_better,@pinned,@sort)
+  const v = { label: m.key, unit: "", type: "number", min: null, max: null, higher_is_better: 1, pinned: 0, sort: 100, target: null, ...cur, ...m };
+  db().prepare(`INSERT INTO metric_defs (key,label,unit,type,min,max,higher_is_better,pinned,sort,target)
+    VALUES (@key,@label,@unit,@type,@min,@max,@higher_is_better,@pinned,@sort,@target)
     ON CONFLICT(key) DO UPDATE SET label=@label, unit=@unit, type=@type, min=@min, max=@max,
-    higher_is_better=@higher_is_better, pinned=@pinned, sort=@sort`).run(v);
+    higher_is_better=@higher_is_better, pinned=@pinned, sort=@sort, target=@target`).run(v);
 }
 
 export function deleteMetricDef(key: string) {
@@ -160,6 +162,7 @@ export interface EntryFilter {
   person?: string;
   place?: string;
   tag?: string;
+  collection?: string;
   from?: string;
   to?: string;
   limit?: number;
@@ -191,6 +194,12 @@ export function listEntries(f: EntryFilter = {}): { entries: Entry[]; total: num
   if (f.tag) {
     where.push("e.id IN (SELECT entry_id FROM entry_tags et JOIN tags t ON t.id=et.tag_id WHERE t.name=?)");
     args.push(f.tag.toLowerCase());
+  }
+  if (f.collection) {
+    const c = db().prepare("SELECT * FROM collections WHERE key=?").get(f.collection) as CollectionRow | undefined;
+    const m = c ? membership(c) : { sql: "0", args: [] };
+    where.push(m.sql);
+    args.push(...m.args);
   }
   if (f.from) { where.push("e.date >= ?"); args.push(f.from); }
   if (f.to) { where.push("e.date <= ?"); args.push(f.to); }
@@ -509,6 +518,10 @@ export function exportAll() {
     people: d.prepare("SELECT key, name, notes FROM people").all(),
     places: d.prepare("SELECT key, name, notes, lat, lng FROM places").all(),
     metric_defs: metricDefs(),
+    collections: (d.prepare("SELECT id, key, name, description, date_from, date_to FROM collections").all() as CollectionRow[]).map((c) => ({
+      key: c.key, name: c.name, description: c.description, date_from: c.date_from, date_to: c.date_to,
+      entries: d.prepare(`SELECT e.date, e.body FROM collection_entries ce JOIN entries e ON e.id=ce.entry_id WHERE ce.collection_id=?`).all(c.id),
+    })),
   };
 }
 
@@ -523,7 +536,7 @@ export function importAll(data: ReturnType<typeof exportAll>, mode: "merge" | "r
   const d = db();
   d.transaction(() => {
     if (mode === "replace") {
-      d.exec("DELETE FROM entries; DELETE FROM people; DELETE FROM places; DELETE FROM tags;");
+      d.exec("DELETE FROM entries; DELETE FROM people; DELETE FROM places; DELETE FROM tags; DELETE FROM collections;");
     }
     for (const m of data.metric_defs ?? []) saveMetricDef(m);
     for (const e of (data.entries ?? []) as { date: string; body: string }[]) {
@@ -536,6 +549,16 @@ export function importAll(data: ReturnType<typeof exportAll>, mode: "merge" | "r
     for (const p of (data.places ?? []) as { key: string; name: string; notes: string; lat: number | null; lng: number | null }[]) {
       d.prepare("INSERT INTO places (key,name,notes,lat,lng) VALUES (?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET notes=excluded.notes, name=excluded.name, lat=excluded.lat, lng=excluded.lng")
         .run(p.key, p.name, p.notes ?? "", p.lat ?? null, p.lng ?? null);
+    }
+    type ImportedCollection = { key: string; name: string; description?: string; date_from?: string | null; date_to?: string | null; entries?: { date: string; body: string }[] };
+    for (const c of ((data as { collections?: ImportedCollection[] }).collections ?? [])) {
+      d.prepare(`INSERT INTO collections (key,name,description,date_from,date_to) VALUES (?,?,?,?,?)
+        ON CONFLICT(key) DO UPDATE SET name=excluded.name, description=excluded.description, date_from=excluded.date_from, date_to=excluded.date_to`)
+        .run(c.key, c.name, c.description ?? "", c.date_from ?? null, c.date_to ?? null);
+      for (const e of c.entries ?? []) {
+        d.prepare(`INSERT OR IGNORE INTO collection_entries (collection_id, entry_id)
+          SELECT c.id, e.id FROM collections c, entries e WHERE c.key=? AND e.date=? AND e.body=?`).run(c.key, e.date, e.body);
+      }
     }
   })();
 }
@@ -561,4 +584,151 @@ export function peopleSignals(from: string) {
       (SELECT avg(v) FROM (SELECT date, avg(value) v FROM metric_values WHERE key='mood' GROUP BY date) m
         WHERE m.date NOT IN (SELECT e.date FROM entries e JOIN entry_people ep ON ep.entry_id=e.id)) alone`).get() as { withPeople: number | null; alone: number | null };
   return { dates, mood: new Map(moods.map((m) => [m.key, m.mood])), social };
+}
+
+/* ------------------------------------------------------ rename & merge */
+
+export type EntityKind = "person" | "place";
+const ENTITY: Record<EntityKind, { table: string; link: string; col: string; sigil: string }> = {
+  person: { table: "people", link: "entry_people", col: "person_id", sigil: "@" },
+  place: { table: "places", link: "entry_places", col: "place_id", sigil: "!" },
+};
+
+/**
+ * Rename a person or place, or merge it into another one when the new name already exists.
+ * Every entry that mentions it is rewritten (@old -> @New-Name) and re-parsed, so links,
+ * counts and paragraphs stay consistent. Notes and a pinned location carry over on merge.
+ */
+export function renameEntity(kind: EntityKind, fromKey: string, newName: string): { key: string; merged: boolean; entries: number } {
+  const { table, link, col, sigil } = ENTITY[kind];
+  const slug = newName.trim().replace(/\s+/g, "-");
+  const tok = tokenize(`${sigil}${slug}`);
+  if (tok.length !== 1 || tok[0].type !== kind || tok[0].raw.length !== slug.length + 1) {
+    throw new Error("Use letters, digits, spaces, - or _ only.");
+  }
+  const newKey = tok[0].key, display = tok[0].name;
+  const d = db();
+  type Row = { id: number; key: string; name: string; notes: string; lat?: number | null; lng?: number | null };
+  const src = d.prepare(`SELECT * FROM ${table} WHERE key=?`).get(fromKey) as Row | undefined;
+  if (!src) throw new Error("Not found.");
+
+  if (newKey === fromKey) {
+    d.prepare(`UPDATE ${table} SET name=? WHERE id=?`).run(display, src.id);
+    return { key: newKey, merged: false, entries: 0 };
+  }
+
+  ensureDailyBackup();
+  const target = d.prepare(`SELECT * FROM ${table} WHERE key=?`).get(newKey) as Row | undefined;
+  return d.transaction(() => {
+    if (!target) {
+      d.prepare(`UPDATE ${table} SET key=?, name=? WHERE id=?`).run(newKey, display, src.id);
+    } else {
+      const notes = [target.notes, src.notes].filter((n) => n.trim()).join("\n\n");
+      if (kind === "place") {
+        d.prepare("UPDATE places SET notes=?, lat=?, lng=? WHERE id=?")
+          .run(notes, target.lat ?? src.lat ?? null, target.lng ?? src.lng ?? null, target.id);
+      } else {
+        d.prepare("UPDATE people SET notes=? WHERE id=?").run(notes, target.id);
+      }
+    }
+    const rows = d.prepare(`SELECT e.id, e.date, e.body FROM entries e JOIN ${link} l ON l.entry_id=e.id WHERE l.${col}=?`)
+      .all(src.id) as { id: number; date: string; body: string }[];
+    for (const e of rows) {
+      let body = e.body;
+      for (const t of tokenize(body).filter((t) => t.type === kind && t.key === fromKey).reverse()) {
+        body = body.slice(0, t.start) + sigil + slug + body.slice(t.end);
+      }
+      saveEntry({ id: e.id, date: e.date, body });
+    }
+    if (target) d.prepare(`DELETE FROM ${table} WHERE id=?`).run(src.id);
+    return { key: newKey, merged: !!target, entries: rows.length };
+  })();
+}
+
+/* ------------------------------------------------------------ collections */
+
+export interface CollectionRow { id: number; key: string; name: string; description: string; date_from: string | null; date_to: string | null }
+
+/** SQL predicate on alias `e`: hand-picked entries, plus every entry inside the date range if one is set. */
+function membership(c: CollectionRow): { sql: string; args: (string | number)[] } {
+  const parts = ["e.id IN (SELECT entry_id FROM collection_entries WHERE collection_id=?)"];
+  const args: (string | number)[] = [c.id];
+  if (c.date_from || c.date_to) {
+    parts.push("(e.date >= ? AND e.date <= ?)");
+    args.push(c.date_from ?? "0000-00-00", c.date_to ?? "9999-99-99");
+  }
+  return { sql: `(${parts.join(" OR ")})`, args };
+}
+
+const collectionSlug = (name: string) =>
+  name.trim().toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "collection";
+
+export function listCollections() {
+  const d = db();
+  const rows = d.prepare("SELECT * FROM collections ORDER BY coalesce(date_from, created_at) DESC").all() as CollectionRow[];
+  return rows.map((c) => {
+    const m = membership(c);
+    const s = d.prepare(`SELECT count(*) n, count(DISTINCT e.date) days, min(e.date) first, max(e.date) last,
+        (SELECT avg(v) FROM (SELECT date, avg(value) v FROM metric_values WHERE key='mood' GROUP BY date) mv
+          WHERE mv.date IN (SELECT e.date FROM entries e WHERE ${m.sql})) mood
+      FROM entries e WHERE ${m.sql}`).get(...m.args, ...m.args) as { n: number; days: number; first: string | null; last: string | null; mood: number | null };
+    const people = (d.prepare(`SELECT count(DISTINCT ep.person_id) n FROM entries e JOIN entry_people ep ON ep.entry_id=e.id WHERE ${m.sql}`).get(...m.args) as { n: number }).n;
+    return { ...c, ...s, people };
+  });
+}
+
+export function collectionDetail(key: string) {
+  const c = db().prepare("SELECT * FROM collections WHERE key=?").get(key) as CollectionRow | undefined;
+  if (!c) return null;
+  const d = db();
+  const m = membership(c);
+  const summary = listCollections().find((x) => x.key === key)!;
+  const top = (sql: string) => d.prepare(sql.replace("%W", m.sql)).all(...m.args);
+  return {
+    ...summary,
+    topPeople: top(`SELECT p.key, p.name, count(*) n FROM entries e JOIN entry_people x ON x.entry_id=e.id JOIN people p ON p.id=x.person_id WHERE %W GROUP BY p.id ORDER BY n DESC LIMIT 8`) as { key: string; name: string; n: number }[],
+    topPlaces: top(`SELECT p.key, p.name, count(*) n FROM entries e JOIN entry_places x ON x.entry_id=e.id JOIN places p ON p.id=x.place_id WHERE %W GROUP BY p.id ORDER BY n DESC LIMIT 8`) as { key: string; name: string; n: number }[],
+    tags: top(`SELECT t.name, count(*) n FROM entries e JOIN entry_tags x ON x.entry_id=e.id JOIN tags t ON t.id=x.tag_id WHERE %W GROUP BY t.id ORDER BY n DESC LIMIT 10`) as { name: string; n: number }[],
+    moodByDay: top(`SELECT mv.date, avg(mv.value) value FROM metric_values mv JOIN entries e ON e.id=mv.entry_id WHERE mv.key='mood' AND %W GROUP BY mv.date ORDER BY mv.date`) as { date: string; value: number }[],
+    manual: (d.prepare("SELECT count(*) n FROM collection_entries WHERE collection_id=?").get(c.id) as { n: number }).n,
+  };
+}
+
+export function saveCollection(input: { key?: string; name: string; description?: string; date_from?: string | null; date_to?: string | null }): string {
+  const d = db();
+  const range = (v?: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  if (input.key) {
+    d.prepare("UPDATE collections SET name=?, description=?, date_from=?, date_to=? WHERE key=?")
+      .run(input.name.trim(), input.description ?? "", range(input.date_from), range(input.date_to), input.key);
+    return input.key;
+  }
+  let key = collectionSlug(input.name);
+  for (let i = 2; d.prepare("SELECT 1 FROM collections WHERE key=?").get(key); i++) key = `${collectionSlug(input.name)}-${i}`;
+  d.prepare("INSERT INTO collections (key, name, description, date_from, date_to) VALUES (?,?,?,?,?)")
+    .run(key, input.name.trim(), input.description ?? "", range(input.date_from), range(input.date_to));
+  return key;
+}
+
+export function deleteCollection(key: string) {
+  db().prepare("DELETE FROM collections WHERE key=?").run(key);
+}
+
+/** Collections an entry was hand-picked into, and those that include it through their date range. */
+export function entryCollections(entryId: number | null, date: string) {
+  const d = db();
+  const manual = new Set(entryId ? (d.prepare("SELECT c.key FROM collection_entries ce JOIN collections c ON c.id=ce.collection_id WHERE ce.entry_id=?").all(entryId) as { key: string }[]).map((r) => r.key) : []);
+  return (d.prepare("SELECT * FROM collections ORDER BY name").all() as CollectionRow[]).map((c) => ({
+    key: c.key, name: c.name,
+    manual: manual.has(c.key),
+    byDate: !!(c.date_from || c.date_to) && date >= (c.date_from ?? "0000") && date <= (c.date_to ?? "9999"),
+  }));
+}
+
+export function setEntryCollection(entryId: number, key: string, on: boolean) {
+  const d = db();
+  if (on) {
+    d.prepare("INSERT OR IGNORE INTO collection_entries (collection_id, entry_id) SELECT id, ? FROM collections WHERE key=?").run(entryId, key);
+  } else {
+    d.prepare("DELETE FROM collection_entries WHERE entry_id=? AND collection_id=(SELECT id FROM collections WHERE key=?)").run(entryId, key);
+  }
 }

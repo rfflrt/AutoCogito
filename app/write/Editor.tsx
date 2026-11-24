@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, Minus, Plus, Trash2 } from "lucide-react";
@@ -48,6 +49,8 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
   const [title, setTitle] = useState(init.title);
   const [text, setText] = useState(init.rest);
   const [saved, setSaved] = useState(initial.body);
+  const [savedDate, setSavedDate] = useState(initial.date);
+  const [autoAt, setAutoAt] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState("");
   const [sugg, setSugg] = useState<Suggest | null>(null);
@@ -56,12 +59,14 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
   const [acPos, setAcPos] = useState<{ top: number; left: number } | null>(null);
   const [newHabit, setNewHabit] = useState("");
   const [clock, setClock] = useState("");
+  const [cols, setCols] = useState<{ key: string; name: string; manual: boolean; byDate: boolean }[]>([]);
+  const [pendingCols, setPendingCols] = useState<string[]>([]);
   const ta = useRef<HTMLTextAreaElement>(null);
   const mirrorMarker = useRef<HTMLSpanElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const prompt = useMemo(() => PROMPTS[new Date().getDate() % PROMPTS.length], []);
   const body = joinHeading(title, text);
-  const dirty = body !== saved || date !== initial.date;
+  const dirty = body !== saved || date !== savedDate;
 
   useEffect(() => {
     const tick = () => setClock(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
@@ -148,7 +153,8 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
   }, [ac, text, caret]);
 
   /* ---------------------------------------------------- save */
-  const save = useCallback(async () => {
+  /** silent = autosave: no navigation refresh, just persist and note the time */
+  const save = useCallback(async (silent = false) => {
     if (!body.trim()) { setError("Write something first."); setStatus("error"); return; }
     setStatus("saving");
     setError("");
@@ -161,9 +167,18 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Save failed");
       setSaved(body);
+      setSavedDate(date);
       setStatus("saved");
+      if (silent) {
+        setAutoAt(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
+        return;
+      }
       if (!initial.id) {
         localStorage.removeItem(DRAFT_KEY);
+        // collections picked before the first commit
+        await Promise.all(pendingCols.map((k) => fetch(`/api/collections/${encodeURIComponent(k)}/entries`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entryId: json.id, on: true }),
+        })));
         router.replace(`/write?id=${json.id}`);
       }
       router.refresh();
@@ -172,7 +187,31 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
       setError((e as Error).message);
       setStatus("error");
     }
-  }, [body, date, initial.id, router]);
+  }, [body, date, initial.id, router, pendingCols]);
+
+  // which collections this entry is in (by hand, or through a date range)
+  useEffect(() => {
+    fetch(`/api/collections?date=${date}${initial.id ? `&entry=${initial.id}` : ""}`).then((r) => r.json()).then(setCols).catch(() => {});
+  }, [date, initial.id]);
+
+  const toggleCol = async (key: string, on: boolean) => {
+    if (!initial.id) {
+      setPendingCols((p) => (on ? [...p, key] : p.filter((k) => k !== key)));
+      return;
+    }
+    setCols((cs) => cs.map((c) => (c.key === key ? { ...c, manual: on } : c)));
+    await fetch(`/api/collections/${encodeURIComponent(key)}/entries`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entryId: initial.id, on }),
+    });
+  };
+
+  // autosave edits to an existing entry shortly after you stop typing
+  useEffect(() => {
+    // after a failed save, wait for the next edit (which resets status) instead of retrying in a loop
+    if (!initial.id || !dirty || !body.trim() || status === "saving" || status === "error") return;
+    const t = setTimeout(() => save(true), 1500);
+    return () => clearTimeout(t);
+  }, [body, date, dirty, initial.id, save, status]);
 
   const remove = async () => {
     if (!initial.id || !confirm("Delete this entry permanently?")) return;
@@ -210,8 +249,8 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
   const draftLine =
     status === "saving" ? "Committing…"
     : status === "error" ? "Save failed"
-    : !dirty ? (initial.id || status === "saved" ? "Record committed" : "Empty record")
-    : initial.id ? "Unsaved changes" : "Draft saved locally";
+    : !dirty ? (autoAt ? `Autosaved ${autoAt}` : initial.id || status === "saved" ? "Record committed" : "Empty record")
+    : initial.id ? "Unsaved · autosaving" : "Draft saved locally";
 
   return (
     <>
@@ -403,7 +442,32 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
             <div className="sys mt-4 text-[9px] text-ink-3">{habitsDone} of {parsed.habits.length} complete</div>
           </Panel>
 
-          <button onClick={save} disabled={status === "saving"} className="hud-btn w-full !py-4 !text-[24px]">
+          <Panel n={6} title="Collections" right={<Link href="/collections" className="hud-link">Manage</Link>}>
+            {cols.length ? (
+              <ul className="space-y-0.5 text-[13px]">
+                {cols.map((c) => {
+                  const on = c.manual || pendingCols.includes(c.key);
+                  return (
+                    <li key={c.key}>
+                      <button
+                        onClick={() => !c.byDate && toggleCol(c.key, !on)}
+                        disabled={c.byDate}
+                        title={c.byDate ? "Included automatically: the entry's date is inside this collection's range" : on ? "Remove from collection" : "Add to collection"}
+                        className={`flex w-full gap-4 py-0.5 text-left ${c.byDate ? "cursor-default text-warn" : on ? "text-data hover:text-white" : "text-ink-2 hover:text-white"}`}
+                      >
+                        <span className="w-6 shrink-0">{c.byDate ? "[~]" : on ? "[x]" : "[ ]"}</span>
+                        <span className="truncate">{c.name}</span>
+                        {c.byDate && <span className="sys ml-auto text-[9px]">by date</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="text-[12px] text-ink-3">No collections yet. Create one for a trip or a project.</p>}
+            {!initial.id && pendingCols.length > 0 && <div className="sys mt-3 text-[9px] text-ink-3">Filed when you commit</div>}
+          </Panel>
+
+          <button onClick={() => save()} disabled={status === "saving"} className="hud-btn w-full !py-4 !text-[24px]">
             {status === "saving" ? "Committing…" : status === "saved" && !dirty ? "Record committed" : "Commit daily record"} <CornerDownLeft size={18} />
           </button>
         </div>

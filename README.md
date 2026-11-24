@@ -83,13 +83,14 @@ Anywhere in the text. A common habit is a last "data line" for the numbers, but 
 - Tokens are coloured as you type: people green, places amber, topics coral, metrics and habits pale green.
 - Typing `@`, `!` or `#` suggests names you've used before. Use ↑ ↓, then Enter or Tab, to insert one.
 - Sliders, number fields and habit toggles write the matching tokens into your text.
-- Unsaved new entries are kept as a draft in your browser until you commit them.
+- Unsaved new entries are kept as a draft in your browser until you commit them. Edits to an existing entry save themselves a moment after you stop typing.
+- The Collections panel files the entry into a collection by hand (entries inside a collection's date range join automatically).
 
 ## Keyboard
 
 | Keys | Action |
 | --- | --- |
-| `G` then `D` `W` `T` `C` `S` `P` `L` `M` `I` `G` `Y` `,` | Go to Dashboard, Write, Timeline, Calendar, Search, People, Places, Metrics, Insights, Graph, Year review, Settings |
+| `G` then `D` `W` `T` `C` `O` `S` `P` `L` `M` `I` `G` `Y` `,` | Go to Dashboard, Write, Timeline, Calendar, Collections, Search, People, Places, Metrics, Insights, Graph, Year review, Settings |
 | `N` | New entry |
 | `/` | Search |
 | `Ctrl+K` | Command palette |
@@ -102,14 +103,15 @@ Shortcuts are ignored while you type in a field.
 
 - **Dashboard**: today's date, log streak and time left to log today; the MAGI tri-core assessment (Mind, Body, Bonds each vote approve, hold or reject on the last 7 days against your 30-day baseline); a sync monitor of mood, energy, sleep and stress; today's entries; habit compliance; a memory from the archive.
 - **Write**: the editor, with detected entities, ratings, numbers and habit check beside it.
-- **Timeline / Calendar**: entries by month, or a mood-tinted month grid with the selected day and a month summary.
+- **Timeline / Calendar**: entries by month (filterable by person, place, topic, collection and dates), or the calendar: a mood-tinted month grid, or a week view with each day's mood, metrics, habits and entries side by side plus a week summary.
+- **Collections**: named groups of entries for trips, projects or seasons. A collection holds hand-picked entries and, optionally, every entry in a date range; its page shows mood across it, who and where, topics and the entries.
 - **Search**: full-text search (SQLite FTS5; ignores accents, matches word prefixes) with person, place, topic and date filters.
-- **People / Places**: an index with mention counts and 6-month signals, and a file for each one: mentions or visits per month, who and where they go with, shared topics, mood together, notes. Places have a schematic map (no network) and an optional street map for pinning.
-- **Metrics**: a card per metric with its baseline, a detail view with daily values, weekday pattern and a scatter against another metric, and 60-day habit telemetry with streaks.
+- **People / Places**: rename anyone, or merge duplicates by renaming one to the other's name: every past entry is rewritten (`@ana-lu` → `@Ana`) and notes and pins carry over. An index with mention counts and 6-month signals, and a file for each one: mentions or visits per month, who and where they go with, shared topics, mood together, notes. Places have a schematic map (no network) and an optional street map for pinning.
+- **Metrics**: a card per metric with its baseline and, if you set a target in Settings (at least, or at most for lower-is-better metrics), a target line and the share of days on target; a detail view with daily values, weekday pattern and a scatter against another metric, and 60-day habit telemetry with streaks.
 - **Insights**: sleep vs next-day mood, yesterday-to-today effects, habits, people, places, topics and weekdays versus mood, a correlation matrix, mood distribution, social battery, 30-day momentum, best and worst days with what they share, habit × weekday, writing and streaks, and a ranked log of every pattern found. These are associations, not causes.
 - **Graph**: the network of people, places and topics that share paragraphs.
 - **Year review**: days logged, a 365-day mood matrix, mood by month, highlights, top people, places and topics, habits kept.
-- **Settings**: metric definitions, MAGI rules, import, export, backups.
+- **Settings**: metric definitions and targets, MAGI rules, import, export, backups.
 
 ## Privacy and safety
 

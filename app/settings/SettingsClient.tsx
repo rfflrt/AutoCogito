@@ -33,7 +33,7 @@ export function MetricEditor({ defs }: { defs: Def[] }) {
     if (!key) return;
     if (!/^[a-z][a-z0-9_]*$/.test(key)) { setMsg("Key must be lowercase letters, digits or _"); return; }
     if (rows.some((r) => r.key === key)) { setMsg("Already exists"); return; }
-    const d: Def = { key, label: key.charAt(0).toUpperCase() + key.slice(1), unit: "", type: "number", min: null, max: null, higher_is_better: 1, pinned: 0, sort: 100, n: 0 };
+    const d: Def = { key, label: key.charAt(0).toUpperCase() + key.slice(1), unit: "", type: "number", min: null, max: null, higher_is_better: 1, pinned: 0, sort: 100, target: null, n: 0 };
     setRows((rs) => [...rs, d]);
     save(d);
   };
@@ -42,11 +42,11 @@ export function MetricEditor({ defs }: { defs: Def[] }) {
   return (
     <div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[620px] text-left text-[13px]">
+        <table className="w-full min-w-[680px] text-left text-[13px]">
           <thead className="sys text-[9px] text-ink-2">
             <tr>
               <th className="py-3 pr-3 font-normal">Token</th><th className="pr-3 font-normal">Label</th><th className="pr-3 font-normal">Type</th>
-              <th className="pr-3 font-normal">Range</th><th className="pr-3 font-normal">Unit</th><th className="pr-3 font-normal">Direction</th>
+              <th className="pr-3 font-normal">Range</th><th className="pr-3 font-normal">Unit</th><th className="pr-3 font-normal">Direction</th><th className="pr-3 font-normal" title="at least (higher is better) or at most (lower is better)">Target</th>
               <th className="pr-3 font-normal" title="pinned to dashboard"><Pin size={10} /></th><th className="pr-3 text-right font-normal">Uses</th><th />
             </tr>
           </thead>
@@ -70,6 +70,10 @@ export function MetricEditor({ defs }: { defs: Def[] }) {
                   <button onClick={() => update(d.key, { higher_is_better: d.higher_is_better ? 0 : 1 }, true)} className="sys text-[10px] text-ink-2 hover:text-ink">
                     {d.higher_is_better ? "Higher ↑" : "Lower ↓"}
                   </button>
+                </td>
+                <td className="whitespace-nowrap pr-3 text-ink">
+                  <span className="text-ink-3">{d.higher_is_better ? "≥" : "≤"}</span>
+                  <input className={`${cell} w-12`} value={d.target ?? ""} placeholder="–" onChange={(e) => update(d.key, { target: num(e.target.value) })} onBlur={() => save(d)} aria-label={`${d.key} target`} disabled={d.type === "text"} />
                 </td>
                 <td className="pr-3">
                   <input type="checkbox" checked={!!d.pinned} onChange={(e) => update(d.key, { pinned: e.target.checked ? 1 : 0 }, true)} aria-label={`Pin ${d.key}`} />

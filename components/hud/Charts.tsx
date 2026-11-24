@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, ScatterChart,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart,
   Tooltip, XAxis, YAxis, ZAxis,
 } from "recharts";
 import { AXIS, GRID, VIZ, fmtNum } from "./viz";
@@ -52,8 +52,8 @@ const shortDate = (d: string) => {
 
 /** Daily values (thin) + 7-day rolling average (bold). */
 export function TimeSeries({
-  data, unit, color = VIZ[0], height = 220, domain, name = "Daily",
-}: { data: { date: string; value: number }[]; unit?: string; color?: string; height?: number; domain?: [number | "auto", number | "auto"]; name?: string }) {
+  data, unit, color = VIZ[0], height = 220, domain, name = "Daily", target = null,
+}: { data: { date: string; value: number }[]; unit?: string; color?: string; height?: number; domain?: [number | "auto", number | "auto"]; name?: string; target?: number | null }) {
   const rows = data.map((d, i) => {
     const win = data.slice(Math.max(0, i - 6), i + 1);
     return { ...d, avg: win.reduce((a, b) => a + b.value, 0) / win.length };
@@ -73,6 +73,10 @@ export function TimeSeries({
           <XAxis dataKey="date" tickFormatter={shortDate} minTickGap={28} {...axisProps} />
           <YAxis domain={domain ?? ["auto", "auto"]} width={44} {...axisProps} tickFormatter={(v) => fmtNum(v, 0)} />
           <Tooltip content={<Tip unit={unit} />} cursor={{ stroke: "var(--color-ink-3)", strokeDasharray: "3 3" }} />
+          {target !== null && (
+            <ReferenceLine y={target} stroke="#ff6a3d" strokeDasharray="4 4" ifOverflow="extendDomain"
+              label={{ value: `TARGET ${fmtNum(target)}`, position: "insideTopRight", fill: "#ff6a3d", fontSize: 10, fontFamily: "var(--font-mono)" }} />
+          )}
           <Area type="monotone" dataKey="value" name={name} stroke={`${color}99`} strokeWidth={1} fill={`url(#g-${color.slice(1)})`}
             dot={false} activeDot={{ r: 4, stroke: "#0e1310", strokeWidth: 2 }} isAnimationActive={false} />
           <Line type="monotone" dataKey="avg" name="7-day avg" stroke={color} strokeWidth={2} dot={false}

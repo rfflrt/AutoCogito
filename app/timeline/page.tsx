@@ -2,7 +2,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { Empty, PageHeader } from "@/components/hud/Panel";
 import { TagText, TokenRow } from "@/components/hud/TagText";
-import { listEntries, listPeople, listPlaces, listTags, monthStats } from "@/lib/repo";
+import { listCollections, listEntries, listPeople, listPlaces, listTags, monthStats } from "@/lib/repo";
 import { parse } from "@/lib/parser";
 import { entryTime, entryTitle, firstPara } from "@/lib/entryText";
 import { MONTHS, parseYmd, weekday } from "@/lib/dates";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const PAGE = 20;
 const FULL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-type SP = { person?: string; place?: string; tag?: string; from?: string; to?: string; page?: string };
+type SP = { person?: string; place?: string; tag?: string; collection?: string; from?: string; to?: string; page?: string };
 
 export default async function Timeline({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -21,13 +21,14 @@ export default async function Timeline({ searchParams }: { searchParams: Promise
   const people = listPeople();
   const places = listPlaces();
   const tags = listTags();
+  const collections = listCollections();
   const months = monthStats();
   const pages = Math.ceil(total / PAGE);
   const qs = (patch: Partial<SP>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `/timeline${p.toString() ? `?${p}` : ""}`;
   };
-  const active = (["person", "place", "tag", "from", "to"] as const).filter((k) => sp[k]);
+  const active = (["person", "place", "tag", "collection", "from", "to"] as const).filter((k) => sp[k]);
   const firstMonth = entries[0] ? parseYmd(entries[0].date) : null;
 
   let lastMonth = "";
@@ -44,6 +45,7 @@ export default async function Timeline({ searchParams }: { searchParams: Promise
           <Select name="person" value={sp.person} label="Person" options={people.map((p) => [p.key, `@${p.name}`])} />
           <Select name="place" value={sp.place} label="Place" options={places.map((p) => [p.key, `!${p.name}`])} />
           <Select name="tag" value={sp.tag} label="Topic" options={tags.map((t) => [t.name, `#${t.name}`])} />
+          {collections.length > 0 && <Select name="collection" value={sp.collection} label="Collection" options={collections.map((c) => [c.key, c.name])} />}
           <input type="date" name="from" defaultValue={sp.from} className="hud-input !w-auto !border-0 !bg-transparent !py-1 !text-[11px] text-sig" aria-label="From" />
           <input type="date" name="to" defaultValue={sp.to} className="hud-input !w-auto !border-0 !bg-transparent !py-1 !text-[11px] text-sig" aria-label="To" />
           <button className="hud-link px-2">Apply ↵</button>

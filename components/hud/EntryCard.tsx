@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Entry } from "@/lib/repo";
-import { parse } from "@/lib/parser";
+import { parse, tokenize } from "@/lib/parser";
 import { fmtDate } from "@/lib/dates";
 import { entryTime, entryTitle } from "@/lib/entryText";
 import { fmtNum } from "./viz";
@@ -40,7 +40,11 @@ function tidySnippet(s: string, title: string): string {
 /** Archive card: date/time line, condensed title, excerpt, token row. */
 export function EntryCard({ entry, compact = false }: { entry: Entry; compact?: boolean }) {
   const { title, rest } = entryTitle(entry.body);
-  const excerpt = compact && rest.length > 260 ? rest.slice(0, 260) + "…" : rest;
+  // compact cards: prose only (no data-only paragraphs like "mood:8 sleep:7 [x]read"), clipped
+  const prose = compact
+    ? rest.split(/\n\s*\n/).filter((para) => tokenize(para).length === 0 || para.replace(/\[[ xX]?\]\s?\S+|\b[a-z][a-z0-9_]*:\S+/g, "").trim().length > 0).join("\n\n")
+    : rest;
+  const excerpt = compact && prose.length > 260 ? prose.slice(0, 260).replace(/\s+\S*$/, "") + "…" : prose;
   return (
     <article className="hud-panel group px-4 pb-4">
       <header className="flex items-center gap-3 border-b border-line py-3">
