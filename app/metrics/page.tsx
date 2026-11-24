@@ -82,7 +82,7 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
             right={
               <div className="flex gap-1 font-mono text-[11px]">
                 {RANGES.map((r) => (
-                  <Link key={r.k} href={href({ range: r.k })} className={`px-2 py-0.5 font-cond text-[12px] font-semibold uppercase tracking-wider ${range === r.k ? "bg-neon text-white" : "text-ink-3 hover:text-ink"}`}>{r.label}</Link>
+                  <Link key={r.k} href={href({ range: r.k })} className={`px-2 py-0.5 font-cond text-[12px] font-semibold uppercase tracking-wider ${range === r.k ? "bg-neon text-black" : "text-ink-3 hover:text-ink"}`}>{r.label}</Link>
                 ))}
               </div>
             }
@@ -115,7 +115,7 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
                   <select name="vs" defaultValue={vs?.key} className="hud-input !w-auto !py-0.5 !text-xs" aria-label="Compare with">
                     {numeric.filter((d) => d.key !== sel.key).map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
                   </select>
-                  <button className="hud-btn hud-btn-blue !px-2 !py-0.5">↻</button>
+                  <button className="hud-btn hud-btn-alt !px-2 !py-0.5">↻</button>
                 </form>
               }
             >
@@ -143,7 +143,7 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
                     <span className="text-ink">{h.name}</span>
                     <span className="text-ink-3">{Math.round((h.done / h.n) * 100)}% · streak <span className="text-ink">{habitStreak(h.name)}</span></span>
                   </div>
-                  <Meter value={h.done} max={h.n} color="#b04fd6" />
+                  <Meter value={h.done} max={h.n} color="#0aa2c0" />
                 </li>
               ))}
             </ul>

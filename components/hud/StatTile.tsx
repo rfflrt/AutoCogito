@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { fmtNum } from "./viz";
 
-export function Sparkline({ values, width = 120, height = 32, color = "var(--color-blue)" }: { values: number[]; width?: number; height?: number; color?: string }) {
+export function Sparkline({ values, width = 120, height = 32, color = "var(--color-sig)" }: { values: number[]; width?: number; height?: number; color?: string }) {
   if (values.length < 2) return <svg width={width} height={height} />;
   const min = Math.min(...values), max = Math.max(...values);
   const pts = values.map((v, i) => [
@@ -27,7 +27,7 @@ export function StatTile({
 }) {
   const body = (
     <div className="hud-panel h-full p-4 transition-colors hover:border-line-strong">
-      <div className="hud-label !text-blue">{label}</div>
+      <div className="hud-label !text-sig">{label}</div>
       <div className="mt-2 flex items-end justify-between gap-2">
         <div>
           <span className="font-cond text-4xl font-semibold leading-none tabular-nums text-ink">{typeof value === "number" ? fmtNum(value) : value ?? "—"}</span>

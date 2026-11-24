@@ -44,7 +44,7 @@ export default async function Timeline({ searchParams }: { searchParams: Promise
         </select>
         <input type="date" name="from" defaultValue={sp.from} className="hud-input" aria-label="From" />
         <input type="date" name="to" defaultValue={sp.to} className="hud-input" aria-label="To" />
-        <button className="hud-btn hud-btn-blue justify-center">Filter</button>
+        <button className="hud-btn hud-btn-alt justify-center">Filter</button>
       </form>
 
       {active.length > 0 && (
@@ -72,7 +72,7 @@ export default async function Timeline({ searchParams }: { searchParams: Promise
                 {header && (
                   <div className="-ml-5 mb-2 mt-6 flex items-center gap-3 first:mt-0">
                     <span className="h-2 w-2 -translate-x-[4.5px] rounded-full bg-neon" />
-                    <span className="font-display text-lg font-extrabold tracking-wide text-ink">{MONTHS[d.getMonth()].toUpperCase()} {d.getFullYear()}</span>
+                    <span className="title-card text-4xl text-ink">{MONTHS[d.getMonth()]} {d.getFullYear()}</span>
                   </div>
                 )}
                 <EntryCard entry={e} />
@@ -84,9 +84,9 @@ export default async function Timeline({ searchParams }: { searchParams: Promise
 
       {pages > 1 && (
         <div className="mt-6 flex items-center justify-center gap-3 font-mono text-xs">
-          {page > 1 ? <Link href={qs({ page: String(page - 1) })} className="hud-btn hud-btn-blue">← newer</Link> : <span />}
+          {page > 1 ? <Link href={qs({ page: String(page - 1) })} className="hud-btn hud-btn-alt">← newer</Link> : <span />}
           <span className="text-ink-3">{page} / {pages}</span>
-          {page < pages ? <Link href={qs({ page: String(page + 1) })} className="hud-btn hud-btn-blue">older →</Link> : <span />}
+          {page < pages ? <Link href={qs({ page: String(page + 1) })} className="hud-btn hud-btn-alt">older →</Link> : <span />}
         </div>
       )}
     </>

@@ -26,7 +26,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         <div className="flex items-center gap-3">
           <Search size={18} className="text-neon" />
           <input name="q" defaultValue={q} autoFocus placeholder="coffee lisbon, guitar, “bad day”…" className="w-full bg-transparent font-mono text-lg text-ink outline-none placeholder:text-ink-3" />
-          <button className="hud-btn hud-btn-blue">Scan</button>
+          <button className="hud-btn hud-btn-alt">Scan</button>
         </div>
         <div className="grid gap-2 sm:grid-cols-5">
           <select name="person" defaultValue={sp.person ?? ""} className="hud-input" aria-label="Person">

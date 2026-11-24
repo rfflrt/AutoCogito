@@ -16,7 +16,7 @@ const RANGES = [30, 90, 180];
 const STRIP_H = 72;
 const LEFT = 104;
 const RIGHT = 132;
-const BLUE = "#4d8dff";
+const SIG = "#ff7a00";
 
 /** Stacked oscilloscope strips with one shared crosshair. */
 export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
@@ -69,18 +69,18 @@ export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
 
   return (
     <section aria-labelledby="sync-title" className="hud-panel">
-      <header className="hud-head flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
-        <h2 id="sync-title" className="font-display text-xl font-extrabold text-ink">Sync monitor</h2>
-        <span className="text-sm text-ink-2" aria-live="polite">
+      <header className="hud-head flex-wrap gap-3">
+        <h2 id="sync-title" className="hud-tab">Sync monitor</h2>
+        <span className="sys flex items-center text-sm text-ink-2" aria-live="polite">
           {hover ? fmtDate(hover, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : `Last ${range} days`}
         </span>
-        <div className="ml-auto flex gap-1" role="group" aria-label="Range">
+        <div className="ml-auto flex items-center gap-1 pr-2" role="group" aria-label="Range">
           {RANGES.map((r) => (
             <button
               key={r}
               onClick={() => setRange(r)}
               aria-pressed={range === r}
-              className={`px-2.5 py-0.5 font-cond text-sm font-semibold transition-colors ${range === r ? "bg-blue text-white" : "text-ink-2 hover:text-ink"}`}
+              className={`sys px-2.5 py-0.5 text-sm ${range === r ? "bg-neon text-black" : "text-ink-2 hover:text-neon"}`}
             >
               {r} days
             </button>
@@ -92,7 +92,7 @@ export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
           aria-label={`Daily ${strips.map((s) => s.label.toLowerCase()).join(", ")} over the last ${range} days`}>
           {/* vertical week grid */}
           {weeks.map((d) => (
-            <line key={d} x1={x(d)} x2={x(d)} y1={0} y2={H} stroke={BLUE} strokeOpacity={0.09} />
+            <line key={d} x1={x(d)} x2={x(d)} y1={0} y2={H} stroke={SIG} strokeOpacity={0.12} />
           ))}
           {prepared.map((s, i) => {
             const top = i * STRIP_H;
@@ -109,25 +109,25 @@ export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
             const shown = hover ? hv ?? null : s.pts.length ? s.pts[s.pts.length - 1].value : null;
             return (
               <g key={s.key}>
-                <rect x={LEFT} y={top + 4} width={plotW} height={STRIP_H - 8} fill={BLUE} fillOpacity={0.035} />
-                <line x1={LEFT} x2={LEFT + plotW} y1={top + STRIP_H / 2} y2={top + STRIP_H / 2} stroke={BLUE} strokeOpacity={0.14} strokeDasharray="2 4" />
-                {i > 0 && <line x1={0} x2={w} y1={top} y2={top} stroke="rgba(90,140,255,0.18)" />}
-                <text x={0} y={top + 30} fill="#e8eeff" fontSize={15} fontWeight={600} style={{ fontFamily: "var(--font-barlow)" }}>{s.label}</text>
-                <text x={0} y={top + 48} fill="#8b9bc0" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
+                <rect x={LEFT} y={top + 4} width={plotW} height={STRIP_H - 8} fill="none" stroke={SIG} strokeOpacity={0.22} />
+                <line x1={LEFT} x2={LEFT + plotW} y1={top + STRIP_H / 2} y2={top + STRIP_H / 2} stroke={SIG} strokeOpacity={0.14} strokeDasharray="2 4" />
+                {i > 0 && <line x1={0} x2={w} y1={top} y2={top} stroke="rgba(255,122,0,0.3)" />}
+                <text x={0} y={top + 30} fill="#f4f1ea" fontSize={16} fontWeight={700} letterSpacing="1" style={{ fontFamily: "var(--font-barlow-cond)", textTransform: "uppercase" }}>{s.label}</text>
+                <text x={0} y={top + 48} fill="#8a8275" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
                   {s.domain ? `${s.domain[0]}–${s.domain[1]}` : `${fmtNum(s.lo, 0)}–${fmtNum(s.hi, 0)}`}{s.unit && !s.unit.startsWith("/") ? ` ${s.unit}` : ""}
                 </text>
-                <path d={d} fill="none" stroke={BLUE} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                {hover && hv !== undefined && <circle cx={x(hover)} cy={y(hv)} r={4} fill="#ff2d45" stroke="#08101f" strokeWidth={2} />}
-                <text x={LEFT + plotW + 16} y={top + 38} fill="#e8eeff" fontSize={30} fontWeight={600} style={{ fontFamily: "var(--font-barlow-cond)" }} className="tabular-nums">
-                  {fmtNum(shown)}<tspan fontSize={13} fill="#8b9bc0" dx={3}>{shown === null ? "" : s.unit}</tspan>
+                <path d={d} fill="none" stroke={SIG} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                {hover && hv !== undefined && <rect x={x(hover) - 4} y={y(hv) - 4} width={8} height={8} fill="#f4f1ea" stroke="#000" strokeWidth={2} />}
+                <text x={LEFT + plotW + 16} y={top + 38} fill="#f4f1ea" fontSize={34} fontWeight={700} style={{ fontFamily: "var(--font-barlow-cond)" }} className="tabular-nums">
+                  {fmtNum(shown)}<tspan fontSize={13} fill="#8a8275" dx={3}>{shown === null ? "" : s.unit}</tspan>
                 </text>
-                <text x={LEFT + plotW + 16} y={top + 56} fill="#8b9bc0" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
+                <text x={LEFT + plotW + 16} y={top + 56} fill="#8a8275" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
                   {hover ? (hv === undefined ? "not logged" : "on this day") : `7-day avg ${fmtNum(s.avg7)}`}
                 </text>
               </g>
             );
           })}
-          {hover && <line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="#ff2d45" strokeWidth={1} />}
+          {hover && <line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="#f4f1ea" strokeWidth={1} />}
         </svg>
       </div>
     </section>

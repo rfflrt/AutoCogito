@@ -1,75 +1,92 @@
-import { AlertTriangle, CheckCircle2, CircleDashed, Eye } from "lucide-react";
 import type { MagiResult, MagiSystem, Verdict } from "@/lib/magi";
 import { fmtNum } from "./viz";
 
-const STATE: Record<Verdict, { color: string; word: string; Icon: typeof CheckCircle2 }> = {
-  nominal: { color: "#4d8dff", word: "NOMINAL", Icon: CheckCircle2 },
-  watch: { color: "#ffb020", word: "WATCH", Icon: Eye },
-  alert: { color: "#ff2d45", word: "ALERT", Icon: AlertTriangle },
-  nodata: { color: "#5d6b8f", word: "NO DATA", Icon: CircleDashed },
+const STATE: Record<Verdict, { band: string; text: string; word: string }> = {
+  nominal: { band: "#3ddc84", text: "#000", word: "Nominal" },
+  watch: { band: "#ff7a00", text: "#000", word: "Watch" },
+  alert: { band: "#ff1f1f", text: "#fff", word: "Alert" },
+  nodata: { band: "#4a453e", text: "#f4f1ea", word: "No data" },
 };
 
-// bevelled frame: outer polygon is the border, inner polygon the fill
-const bevel = (b: number) =>
-  `polygon(${b}px 0, calc(100% - ${b}px) 0, 100% ${b}px, 100% calc(100% - ${b}px), calc(100% - ${b}px) 100%, ${b}px 100%, 0 calc(100% - ${b}px), 0 ${b}px)`;
+type Cut = "bottom" | "top-right" | "top-left";
+// chamfer the corner(s) that face the MAGI hub
+const SHAPE: Record<Cut, (c: number) => string> = {
+  bottom: (c) => `polygon(0 0, 100% 0, 100% calc(100% - ${c}px), calc(100% - ${c}px) 100%, ${c}px 100%, 0 calc(100% - ${c}px))`,
+  "top-right": (c) => `polygon(0 0, calc(100% - ${c}px) 0, 100% ${c}px, 100% 100%, 0 100%)`,
+  "top-left": (c) => `polygon(${c}px 0, 100% 0, 100% 100%, 0 100%, 0 ${c}px)`,
+};
 
-function Unit({ s }: { s: MagiSystem }) {
+function Unit({ s, cut }: { s: MagiSystem; cut: Cut }) {
   const st = STATE[s.verdict];
   return (
-    <div className="h-full p-[2px]" style={{ background: st.color, clipPath: bevel(22) }}>
-      <div
-        className="flex h-full flex-col gap-3 p-5"
-        style={{ clipPath: bevel(21), background: `linear-gradient(160deg, ${st.color}33, ${st.color}0a 45%, transparent 70%), #08101f` }}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="font-display text-[34px] font-extrabold leading-none text-ink">
-            {s.name}<span className="ml-1 align-top font-cond text-base font-semibold" style={{ color: st.color }}>-{s.index}</span>
-          </h3>
-          <div className="flex items-center gap-1.5 font-cond text-xl font-bold tracking-[0.12em]" style={{ color: st.color }}>
-            <st.Icon size={18} aria-hidden /> {st.word}
-          </div>
+    <div className="h-full p-[2px]" style={{ background: st.band, clipPath: SHAPE[cut](40) }}>
+      <div className="flex h-full flex-col bg-black" style={{ clipPath: SHAPE[cut](39) }}>
+        <div className={`flex items-end justify-between gap-3 px-4 pb-1.5 pt-2 ${cut === "top-left" ? "pl-12" : ""} ${cut === "top-right" ? "pr-12" : ""}`}
+          style={{ background: st.band, color: st.text }}>
+          <h3 className="title-card text-[46px]">{s.name}<span className="sys ml-1 text-xl">-{s.index}</span></h3>
+          <p className="sys pb-1 text-2xl">{st.word}</p>
         </div>
-        <dl className="grid grid-cols-3 gap-2 border-y border-white/10 py-2.5">
-          {s.readings.map((r) => (
-            <div key={r.label}>
-              <dt className="text-[13px] text-ink-2">{r.label}</dt>
-              <dd className="font-cond text-[28px] font-semibold leading-tight tabular-nums text-ink">
-                {fmtNum(r.value)}<span className="ml-0.5 text-sm font-medium text-ink-3">{r.value === null ? "" : r.unit}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <ul className="space-y-1 text-[15px] leading-snug text-ink-2">
-          {s.reasons.slice(0, 2).map((r) => <li key={r}>{r}</li>)}
-        </ul>
+        <div className="flex flex-1 flex-col gap-3 px-4 py-3">
+          <dl className="grid grid-cols-3 gap-3">
+            {s.readings.map((r) => (
+              <div key={r.label} className="border-l-2 border-line pl-2">
+                <dt className="hud-label">{r.label}</dt>
+                <dd className="sys text-[34px] leading-none tabular-nums text-ink">
+                  {fmtNum(r.value)}<span className="ml-1 text-sm text-ink-3">{r.value === null ? "" : r.unit}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <ul className="space-y-0.5 text-[15px] leading-snug text-ink-2">
+            {s.reasons.slice(0, 2).map((r) => <li key={r}>{r}</li>)}
+          </ul>
+        </div>
       </div>
     </div>
   );
 }
 
+function Hub({ nominal, judged }: { nominal: number; judged: number }) {
+  return (
+    <svg viewBox="0 0 160 140" className="h-full w-full" role="img" aria-label={`MAGI consensus ${nominal} of ${judged} nominal`}>
+      <polygon points="40,2 120,2 158,70 120,138 40,138 2,70" fill="#000" stroke="#ff7a00" strokeWidth="3" />
+      <polygon points="46,12 114,12 147,70 114,128 46,128 13,70" fill="none" stroke="#ff7a00" strokeOpacity="0.35" strokeWidth="1" />
+      <text x="80" y="52" textAnchor="middle" fill="#ff7a00" fontSize="22" fontWeight="700" letterSpacing="4" style={{ fontFamily: "var(--font-barlow-cond)" }}>MAGI</text>
+      <text x="80" y="100" textAnchor="middle" fill="#f4f1ea" fontSize="44" fontWeight="700" style={{ fontFamily: "var(--font-barlow-cond)" }}>
+        {judged ? `${nominal}/${judged}` : "—"}
+      </text>
+    </svg>
+  );
+}
+
 export function Magi({ data }: { data: MagiResult }) {
   const [mind, body, bonds] = data.systems;
-  const all = data.judged > 0 && data.nominal === data.judged;
+  const worst: Verdict = data.systems.some((s) => s.verdict === "alert") ? "alert"
+    : data.systems.some((s) => s.verdict === "watch") ? "watch"
+    : data.judged ? "nominal" : "nodata";
+  const st = STATE[worst];
   return (
     <section aria-labelledby="magi-title">
-      <div className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h2 id="magi-title" className="font-display text-2xl font-extrabold text-ink">Consensus</h2>
-        <p className="font-cond text-lg font-semibold tracking-wide" style={{ color: all ? "#4d8dff" : data.judged ? "#ffb020" : "#5d6b8f" }}>
-          {data.judged ? `${data.nominal} of ${data.judged} nominal` : "awaiting data"}
+      {/* consensus strip */}
+      <div className="mb-6 flex flex-wrap items-stretch border-2" style={{ borderColor: st.band }}>
+        <h2 id="magi-title" className="sys flex items-center px-3 py-1.5 text-lg" style={{ background: st.band, color: st.text }}>Consensus</h2>
+        {worst === "alert" && <span className="hud-stripe w-10" aria-hidden />}
+        <p className="flex flex-1 items-center px-4 py-1.5 text-[16px] text-ink">{data.summary}</p>
+        <p className="sys flex items-center px-4 text-lg tabular-nums" style={{ color: st.band }}>
+          {data.judged ? `${data.nominal} of ${data.judged} nominal` : "Awaiting data"}
         </p>
-        <p className="basis-full text-ink-2 md:basis-auto">{data.summary}</p>
       </div>
 
-      {/* triangle on wide screens, stack on small */}
-      <div className="relative grid gap-4 lg:block lg:h-[560px]">
+      <div className="relative grid gap-4 lg:block lg:h-[600px]">
         <svg className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-          {[["24", "22", "76", "22"], ["24", "22", "50", "78"], ["76", "22", "50", "78"]].map(([x1, y1, x2, y2]) => (
-            <line key={x1 + y1 + x2 + y2} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#4d8dff" strokeOpacity="0.5" strokeWidth="1.5" strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />
+          {[[50, 42, 50, 55], [44, 68, 40, 72], [56, 68, 60, 72]].map(([x1, y1, x2, y2]) => (
+            <line key={`${x1}${y1}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ff7a00" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           ))}
         </svg>
-        <div className="lg:absolute lg:left-0 lg:top-0 lg:h-[262px] lg:w-[46%]"><Unit s={mind} /></div>
-        <div className="lg:absolute lg:right-0 lg:top-0 lg:h-[262px] lg:w-[46%]"><Unit s={body} /></div>
-        <div className="lg:absolute lg:bottom-0 lg:left-[27%] lg:h-[262px] lg:w-[46%]"><Unit s={bonds} /></div>
+        <div className="lg:absolute lg:left-[26%] lg:top-0 lg:h-[252px] lg:w-[48%]"><Unit s={body} cut="bottom" /></div>
+        <div className="hidden lg:absolute lg:left-1/2 lg:top-[330px] lg:block lg:h-[124px] lg:w-[142px] lg:-translate-x-1/2"><Hub nominal={data.nominal} judged={data.judged} /></div>
+        <div className="lg:absolute lg:bottom-0 lg:left-0 lg:h-[258px] lg:w-[40%]"><Unit s={mind} cut="top-right" /></div>
+        <div className="lg:absolute lg:bottom-0 lg:right-0 lg:h-[258px] lg:w-[40%]"><Unit s={bonds} cut="top-left" /></div>
       </div>
     </section>
   );

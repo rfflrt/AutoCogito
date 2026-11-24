@@ -8,11 +8,11 @@ import { NAV } from "./nav";
 export function Sidebar() {
   const path = usePathname();
   return (
-    <aside className="sticky top-0 z-40 hidden h-screen w-[68px] shrink-0 flex-col border-r border-line bg-surface/90 backdrop-blur md:flex">
-      <Link href="/" className="flex h-14 items-center justify-center border-b border-line" aria-label="AutoCogto home">
+    <aside className="sticky top-0 z-40 hidden h-screen w-16 shrink-0 flex-col border-r-2 border-neon bg-black md:flex">
+      <Link href="/" className="flex h-14 items-center justify-center bg-neon" aria-label="AutoCogto home">
         <Mark />
       </Link>
-      <nav className="flex flex-1 flex-col items-stretch gap-0.5 py-3" aria-label="Main">
+      <nav className="flex flex-1 flex-col py-2" aria-label="Main">
         {NAV.map(({ href, label, icon: Icon }) => {
           const active = href === "/" ? path === "/" : path.startsWith(href);
           return (
@@ -21,35 +21,30 @@ export function Sidebar() {
               href={href}
               aria-label={label}
               aria-current={active ? "page" : undefined}
-              className={`group relative flex h-12 flex-col items-center justify-center gap-0.5 transition-colors ${
-                active ? "bg-blue/15 text-neon" : "text-ink-3 hover:bg-blue/10 hover:text-ink"
-              }`}
+              className={`group relative flex h-12 items-center justify-center ${active ? "bg-neon text-black" : "text-neon/70 hover:text-neon"}`}
             >
-              {active && <span className="absolute inset-y-1 left-0 w-[3px] bg-neon" />}
-              <Icon size={20} strokeWidth={active ? 2.2 : 1.6} />
-              {/* flyout label */}
-              <span className="pointer-events-none absolute left-full top-1/2 ml-2 -translate-y-1/2 whitespace-nowrap border border-line-strong bg-panel px-3 py-1 font-cond text-sm font-semibold tracking-wide text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+              <Icon size={20} strokeWidth={active ? 2.4 : 1.8} />
+              <span className="sys pointer-events-none absolute left-full top-1/2 z-50 ml-[2px] -translate-y-1/2 whitespace-nowrap bg-neon px-3 py-1 text-sm text-black opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
                 {label}
               </span>
             </Link>
           );
         })}
       </nav>
-      <div className="flex flex-col items-center gap-2 border-t border-line py-3" title="All data stays on this machine">
-        <span className="hud-pulse inline-block h-1.5 w-1.5 bg-good" />
-        <span className="font-cond text-[9px] font-bold tracking-[0.2em] text-ink-3 [writing-mode:vertical-rl]">LOCAL</span>
+      <div className="flex flex-col items-center gap-2 py-3" title="All data stays on this machine">
+        <span className="hud-pulse inline-block h-2 w-2 bg-good" />
+        <span className="sys text-[10px] text-ink-3 [writing-mode:vertical-rl]">Local</span>
       </div>
     </aside>
   );
 }
 
-/** Original mark: nested hexagons. */
-export function Mark({ size = 30 }: { size?: number }) {
+/** Original mark: hexagon with a cut core, drawn in black on the orange block. */
+export function Mark({ size = 30, color = "#000" }: { size?: number; color?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <polygon points="16,2 28,9 28,23 16,30 4,23 4,9" fill="none" stroke="var(--color-blue)" strokeWidth="1.5" />
-      <polygon points="16,9 22,12.5 22,19.5 16,23 10,19.5 10,12.5" fill="var(--color-neon)" />
-      <path d="M16 2v7M16 23v7" stroke="var(--color-blue)" strokeWidth="1.5" />
+      <polygon points="16,2 28,9 28,23 16,30 4,23 4,9" fill="none" stroke={color} strokeWidth="2.5" />
+      <polygon points="16,10 21,13 21,19 16,22 11,19 11,13" fill={color} />
     </svg>
   );
 }

@@ -29,8 +29,8 @@ export default async function SettingsPage() {
               <dt className="text-ink-3">file</dt><dd className="break-all text-ink-2">{DB_PATH}</dd>
             </dl>
             <div className="flex flex-wrap gap-2">
-              <a href="/api/export" className="hud-btn hud-btn-blue">Export JSON</a>
-              <a href="/api/export?format=md" className="hud-btn hud-btn-blue">Export Markdown</a>
+              <a href="/api/export" className="hud-btn hud-btn-alt">Export JSON</a>
+              <a href="/api/export?format=md" className="hud-btn hud-btn-alt">Export Markdown</a>
               <a href="/api/backup" className="hud-btn">Backup .db</a>
             </div>
           </Panel>

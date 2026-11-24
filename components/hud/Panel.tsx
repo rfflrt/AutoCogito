@@ -1,20 +1,22 @@
 import Link from "next/link";
 
 /**
- * Console panel. `kicker` is accepted for compatibility but no longer drawn:
- * decorative codes made panels harder to scan.
+ * Console module: black box, thin orange frame, solid orange name tab with a heavy rule.
+ * `kicker` is accepted for compatibility and ignored.
  */
 export function Panel({
-  title, right, children, className = "", bodyClass = "p-4",
+  title, right, children, className = "", bodyClass = "p-4", tone = "signal",
 }: {
-  title?: React.ReactNode; kicker?: string; right?: React.ReactNode; children: React.ReactNode; className?: string; bodyClass?: string;
+  title?: React.ReactNode; kicker?: string; right?: React.ReactNode; children: React.ReactNode;
+  className?: string; bodyClass?: string; tone?: "signal" | "alarm";
 }) {
+  const alarm = tone === "alarm";
   return (
-    <section className={`hud-panel ${className}`}>
+    <section className={`hud-panel ${alarm ? "!border-bad/60" : ""} ${className}`}>
       {(title || right) && (
-        <header className="hud-head flex min-h-11 items-center gap-3 border-b border-line px-4">
-          <h2 className="font-cond text-[17px] font-semibold tracking-wide text-ink">{title}</h2>
-          <div className="ml-auto flex items-center gap-2">{right}</div>
+        <header className={`hud-head ${alarm ? "!border-bad" : ""}`}>
+          {title && <h2 className={`hud-tab ${alarm ? "!bg-bad" : ""}`}>{title}</h2>}
+          <div className="ml-auto flex items-center gap-3 px-3 text-sm">{right}</div>
         </header>
       )}
       <div className={bodyClass}>{children}</div>
@@ -22,14 +24,17 @@ export function Panel({
   );
 }
 
+/** Episode-title-card page header. */
 export function PageHeader({ title, sub, right }: { title: string; sub?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end gap-4 border-b border-line-strong pb-5">
-      <div className="min-w-0">
-        <h1 className="font-display text-4xl font-extrabold leading-[1.02] tracking-tight text-ink md:text-[54px]">{title}</h1>
-        {sub && <p className="mt-2 max-w-3xl text-[17px] text-ink-2">{sub}</p>}
-      </div>
-      {right && <div className="ml-auto flex flex-wrap items-center gap-2">{right}</div>}
+    <div className="mb-8 border-b-2 border-neon pb-4">
+      <h1 className="title-card text-[64px] text-ink md:text-[92px]">{title}</h1>
+      {(sub || right) && (
+        <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-3">
+          {sub && <p className="max-w-3xl text-[17px] text-ink-2">{sub}</p>}
+          {right && <div className="ml-auto flex flex-wrap items-stretch gap-3">{right}</div>}
+        </div>
+      )}
     </div>
   );
 }
@@ -43,11 +48,12 @@ export function Empty({ children, href, cta }: { children: React.ReactNode; href
   );
 }
 
-export function Meter({ value, max = 1, color = "var(--color-blue)" }: { value: number; max?: number; color?: string }) {
+/** Segmented bar gauge. */
+export function Meter({ value, max = 1, color = "var(--color-neon)" }: { value: number; max?: number; color?: string }) {
   const pct = Math.max(0, Math.min(1, value / max)) * 100;
   return (
-    <div className="h-1.5 w-full bg-blue/10">
-      <div className="h-full" style={{ width: `${pct}%`, background: color }} />
+    <div className="h-2 w-full" style={{ background: "repeating-linear-gradient(90deg, rgb(255 122 0 / 0.14) 0 6px, transparent 6px 8px)" }}>
+      <div className="h-full" style={{ width: `${pct}%`, background: `repeating-linear-gradient(90deg, ${color} 0 6px, transparent 6px 8px)` }} />
     </div>
   );
 }

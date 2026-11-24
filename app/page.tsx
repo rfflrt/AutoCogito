@@ -6,6 +6,7 @@ import { EntryCard } from "@/components/hud/EntryCard";
 import { TagText } from "@/components/hud/TagText";
 import { Magi } from "@/components/hud/Magi";
 import { SyncMonitor, type Strip } from "@/components/hud/SyncMonitor";
+import { LimitClock } from "@/components/hud/LimitClock";
 import { addDays, fmtDate, today } from "@/lib/dates";
 import { entriesOnDate, habitLogs, habitNames, metricDefs, metricSeries, onThisDay, randomMemory, streaks, totals } from "@/lib/repo";
 import { computeMagi } from "@/lib/magi";
@@ -57,7 +58,10 @@ export default async function Dashboard() {
       <PageHeader
         title={fmtDate(t, { weekday: "long", day: "numeric", month: "long" })}
         sub={<>Day {tot.days} of your log. {st.current > 1 ? `${st.current}-day streak, longest ${st.longest}.` : st.current === 1 ? "Logged today." : "Nothing logged today yet."}</>}
-        right={<Link href="/write" className="hud-btn"><PenLine size={14} /> {todays.length ? "Add to today" : "Log today"}</Link>}
+        right={<>
+          <LimitClock logged={todays.length > 0} />
+          <Link href="/write" className="hud-btn self-stretch"><PenLine size={16} /> {todays.length ? "Add to today" : "Log today"}</Link>
+        </>}
       />
 
       <Magi data={magi} />
@@ -77,7 +81,7 @@ export default async function Dashboard() {
               {todays.map((e) => (
                 <div key={e.id}>
                   <TagText body={e.body} className="text-[17px]" />
-                  <Link href={`/write?id=${e.id}`} className="mt-2 inline-block text-sm text-blue hover:underline">Edit entry</Link>
+                  <Link href={`/write?id=${e.id}`} className="sys mt-2 inline-block text-sm text-neon hover:underline">Edit entry</Link>
                 </div>
               ))}
             </div>
@@ -87,7 +91,7 @@ export default async function Dashboard() {
         </Panel>
 
         <div className="space-y-6">
-          <Panel title="Habits, last 3 weeks" right={<Link href="/metrics#habits" className="text-sm text-blue hover:underline">Details</Link>}>
+          <Panel title="Habits, last 3 weeks" right={<Link href="/metrics#habits" className="sys text-sm text-neon hover:underline">Details</Link>}>
             {habits.length ? <HabitGrid logs={logs} names={habits} days={21} cell={12} /> : (
               <p className="text-ink-2">Track habits with <span className="font-mono text-tok-habit">[x]meditate</span> or <span className="font-mono text-tok-habit">[ ]read</span>.</p>
             )}
@@ -99,7 +103,7 @@ export default async function Dashboard() {
               <div>
                 <p className="mb-2 text-sm text-ink-3">{fmtDate(memory.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
                 <TagText body={memory.body.split(/\n\s*\n/)[0]} className="text-[15px] text-ink-2" />
-                <Link href={`/calendar?d=${memory.date}`} className="mt-2 inline-block text-sm text-blue hover:underline">Open that day</Link>
+                <Link href={`/calendar?d=${memory.date}`} className="sys mt-2 inline-block text-sm text-neon hover:underline">Open that day</Link>
               </div>
             ) : (
               <p className="text-ink-2">Keep writing. Old entries resurface here.</p>

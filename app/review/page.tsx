@@ -35,7 +35,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         right={
           <div className="flex gap-1 font-mono text-xs">
             {(r.years.length ? r.years : [year]).map((y) => (
-              <Link key={y} href={`/review?year=${y}`} className={`px-2 py-1 font-cond text-[12px] font-semibold uppercase tracking-wider ${y === year ? "bg-neon text-white" : "text-ink-3 hover:text-ink"}`}>{y}</Link>
+              <Link key={y} href={`/review?year=${y}`} className={`px-2 py-1 font-cond text-[12px] font-semibold uppercase tracking-wider ${y === year ? "bg-neon text-black" : "text-ink-3 hover:text-ink"}`}>{y}</Link>
             ))}
           </div>
         }
@@ -92,7 +92,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                 {r.habits.map((h) => (
                   <div key={h.name}>
                     <div className="mb-1 flex justify-between font-mono text-xs"><span className="text-ink">{h.name}</span><span className="text-ink-3">{h.done}/{h.n} · {Math.round((h.done / h.n) * 100)}%</span></div>
-                    <Meter value={h.done} max={h.n} color="#b04fd6" />
+                    <Meter value={h.done} max={h.n} color="#0aa2c0" />
                   </div>
                 ))}
               </div>

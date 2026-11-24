@@ -20,9 +20,9 @@ export function HabitGrid({
                 return (
                   <g key={d}>
                     {v === 1 ? (
-                      <rect x={x} width={cell} height={cell} rx={3} fill="#b04fd6" />
+                      <rect x={x} width={cell} height={cell} rx={3} fill="#0aa2c0" />
                     ) : v === 0 ? (
-                      <rect x={x + 0.75} y={0.75} width={cell - 1.5} height={cell - 1.5} rx={3} fill="none" stroke="#b04fd6" strokeOpacity={0.55} strokeWidth={1.5} />
+                      <rect x={x + 0.75} y={0.75} width={cell - 1.5} height={cell - 1.5} rx={3} fill="none" stroke="#0aa2c0" strokeOpacity={0.55} strokeWidth={1.5} />
                     ) : (
                       <circle cx={x + cell / 2} cy={cell / 2} r={1.5} fill="var(--color-ink-3)" />
                     )}
@@ -39,8 +39,8 @@ export function HabitGrid({
         <text x={left + days * (cell + gap) - gap} y={names.length * (cell + gap) + 12} fontSize={9} textAnchor="end" fill="var(--color-ink-3)" fontFamily="var(--font-mono)">today</text>
       </svg>
       <div className="mt-1 flex gap-4 font-mono text-[10px] text-ink-3">
-        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#b04fd6]" /> done</span>
-        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm border border-[#b04fd6]/60" /> missed</span>
+        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#0aa2c0]" /> done</span>
+        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm border border-[#0aa2c0]/60" /> missed</span>
         <span className="flex items-center gap-1"><span className="inline-block h-1 w-1 rounded-full bg-ink-3" /> not logged</span>
       </div>
     </div>
