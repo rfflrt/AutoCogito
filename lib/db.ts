@@ -167,8 +167,8 @@ function open(): Database.Database {
   return db;
 }
 
-const g = globalThis as unknown as { __autocogtoDb?: Database.Database };
+const g = globalThis as unknown as { __autocogitoDb?: Database.Database };
 export function db(): Database.Database {
-  if (!g.__autocogtoDb) g.__autocogtoDb = open();
-  return g.__autocogtoDb;
+  if (!g.__autocogitoDb) g.__autocogitoDb = open();
+  return g.__autocogitoDb;
 }

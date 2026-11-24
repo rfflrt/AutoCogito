@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, daysBetween, fmtDate } from "@/lib/dates";
-import { fmtNum } from "./viz";
+import { addDays, daysBetween, fmtDate, MONTHS, parseYmd } from "@/lib/dates";
+import { AMBER, DATA, SIG, fmtNum } from "./viz";
 
 export interface Strip {
   key: string;
@@ -13,16 +13,16 @@ export interface Strip {
 }
 
 const RANGES = [30, 90, 180];
-const STRIP_H = 72;
-const LEFT = 104;
-const RIGHT = 132;
-const SIG = "#f2f2f2";
+const STRIP_H = 49;
+const LEFT = 90;
+const RIGHT = 84;
+const COLOR: Record<string, string> = { mood: DATA, energy: AMBER, sleep: DATA, stress: SIG };
 
-/** Stacked oscilloscope strips with one shared crosshair. */
-export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
+/** Stacked waveforms sharing one time axis and one crosshair, like pilot sync-ratio traces. */
+export function SyncMonitor({ strips, end, n = 2 }: { strips: Strip[]; end: string; n?: number }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(900);
-  const [range, setRange] = useState(90);
+  const [w, setW] = useState(760);
+  const [range, setRange] = useState(180);
   const [hover, setHover] = useState<string | null>(null);
 
   useEffect(() => {
@@ -37,7 +37,6 @@ export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
   const plotW = Math.max(120, w - LEFT - RIGHT);
   const x = (d: string) => LEFT + (daysBetween(start, d) / (range - 1)) * plotW;
   const H = strips.length * STRIP_H;
-  const dotR = range > 120 ? 1.5 : range > 45 ? 2 : 3;
 
   const prepared = useMemo(() => strips.map((s) => {
     const pts = s.data.filter((p) => p.date >= start && p.date <= end);
@@ -56,7 +55,6 @@ export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
     const px = e.clientX - r.left;
     if (px < LEFT || px > LEFT + plotW) return setHover(null);
     const i = Math.round(((px - LEFT) / plotW) * (range - 1));
-    // snap to the nearest day that has data (within 3 days)
     for (const off of [0, -1, 1, -2, 2, -3, 3]) {
       const d = addDays(start, Math.min(range - 1, Math.max(0, i + off)));
       if (logged.has(d)) return setHover(d);
@@ -64,84 +62,78 @@ export function SyncMonitor({ strips, end }: { strips: Strip[]; end: string }) {
     setHover(addDays(start, i));
   };
 
-  // weekly grid
-  const weeks: string[] = [];
-  for (let d = start; d <= end; d = addDays(d, range > 120 ? 14 : 7)) weeks.push(d);
+  // month ticks
+  const months: string[] = [];
+  {
+    const s = parseYmd(start);
+    let d = new Date(s.getFullYear(), s.getMonth() + (s.getDate() === 1 ? 0 : 1), 1);
+    const e = parseYmd(end);
+    while (d <= e) {
+      months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`);
+      d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+    }
+  }
+  const span = `${MONTHS[parseYmd(start).getMonth()]} — ${MONTHS[parseYmd(end).getMonth()]} ${parseYmd(end).getFullYear()}`.toUpperCase();
 
   return (
     <section aria-labelledby="sync-title" className="hud-panel">
-      <header className="hud-head flex-wrap gap-3">
-        <h2 id="sync-title" className="hud-tab">Sync monitor</h2>
-        <span className="sys flex items-center text-sm text-ink-2" aria-live="polite">
-          {hover ? fmtDate(hover, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : `Last ${range} days`}
+      <header className="hud-head flex-wrap">
+        <h2 id="sync-title" className="hud-tab">{String(n).padStart(2, "0")} / Sync monitor</h2>
+        <span className="sys ml-auto text-[10px] text-ink-3" aria-live="polite">
+          {hover ? fmtDate(hover, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).toUpperCase() : span}
         </span>
-        <div className="ml-auto flex items-center gap-1 pr-2" role="group" aria-label="Range">
+        <div className="flex items-center gap-1" role="group" aria-label="Range">
           {RANGES.map((r) => (
             <button
               key={r}
               onClick={() => setRange(r)}
               aria-pressed={range === r}
-              className={`sys px-2.5 py-0.5 text-sm ${range === r ? "bg-neon text-black" : "text-ink-2 hover:text-neon"}`}
+              className={`sys px-2 py-0.5 text-[10px] ${range === r ? "glass text-white" : "text-ink-3 hover:text-ink"}`}
             >
-              {r} days
+              {r === 180 ? "6 months" : `${r} days`}
             </button>
           ))}
         </div>
       </header>
-      <div ref={wrap} className="px-2 py-3">
-        <svg width={w - 16} height={H} onMouseMove={onMove} onMouseLeave={() => setHover(null)} role="img"
+      <div ref={wrap} className="px-4 pb-3 pt-4">
+        <svg width={w} height={H + 22} onMouseMove={onMove} onMouseLeave={() => setHover(null)} role="img" className="block"
           aria-label={`Daily ${strips.map((s) => s.label.toLowerCase()).join(", ")} over the last ${range} days`}>
-          {/* vertical week grid */}
-          {weeks.map((d) => (
-            <line key={d} x1={x(d)} x2={x(d)} y1={0} y2={H} stroke={SIG} strokeOpacity={0.12} />
-          ))}
           {prepared.map((s, i) => {
             const top = i * STRIP_H;
-            const y = (v: number) => top + 10 + (1 - (v - s.lo) / (s.hi - s.lo)) * (STRIP_H - 22);
-            // break the line where days are missing
+            const c = COLOR[s.key] ?? DATA;
+            const y = (v: number) => top + 6 + (1 - (v - s.lo) / (s.hi - s.lo)) * (STRIP_H - 16);
             let d = "";
             let prev: string | null = null;
             for (const p of s.pts) {
-              const cmd = prev && daysBetween(prev, p.date) <= 3 ? "L" : "M"; // bridge short gaps (missed diary days)
+              const cmd = prev && daysBetween(prev, p.date) <= 3 ? "L" : "M";
               d += `${cmd}${x(p.date).toFixed(1)},${y(p.value).toFixed(1)}`;
               prev = p.date;
             }
             const hv = hover ? s.byDate.get(hover) : undefined;
-            const shown = hover ? hv ?? null : s.pts.length ? s.pts[s.pts.length - 1].value : null;
+            const shown = hover ? hv ?? null : s.avg7;
+            const unit = s.unit === "h" ? "h" : "";
             return (
               <g key={s.key}>
-                <rect x={LEFT} y={top + 4} width={plotW} height={STRIP_H - 8} fill="none" stroke={SIG} strokeOpacity={0.22} />
-                <line x1={LEFT} x2={LEFT + plotW} y1={top + STRIP_H / 2} y2={top + STRIP_H / 2} stroke={SIG} strokeOpacity={0.14} strokeDasharray="2 4" />
-                {i > 0 && <line x1={0} x2={w} y1={top} y2={top} stroke="rgba(255,255,255,0.16)" />}
-                <text x={0} y={top + 30} fill="#f2f2f2" fontSize={16} fontWeight={700} letterSpacing="1" style={{ fontFamily: "var(--font-barlow-cond)", textTransform: "uppercase" }}>{s.label}</text>
-                <text x={0} y={top + 48} fill="#767676" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
-                  {s.domain ? `${s.domain[0]}–${s.domain[1]}` : `${fmtNum(s.lo, 0)}–${fmtNum(s.hi, 0)}`}{s.unit && !s.unit.startsWith("/") ? ` ${s.unit}` : ""}
-                </text>
-                {/* faint trace + one dot per logged day: a dot-matrix plot */}
-                <path d={d} fill="none" stroke={SIG} strokeOpacity={0.3} strokeWidth={1} strokeLinejoin="round" />
-                {s.pts.map((p) => (
-                  <rect key={p.date} x={x(p.date) - dotR} y={y(p.value) - dotR} width={dotR * 2} height={dotR * 2} fill={SIG}
-                    fillOpacity={hover && hover !== p.date ? 0.55 : 1} />
-                ))}
-                {hover && hv !== undefined && <rect x={x(hover) - 6} y={y(hv) - 6} width={12} height={12} fill="none" stroke="#f2f2f2" strokeWidth={1.5} />}
-                <text x={LEFT + plotW + 16} y={top + 38} fill="#f2f2f2" fontSize={36} fontWeight={900} style={{ fontFamily: "var(--font-doto)", fontVariationSettings: '"ROND" 100, "wght" 900' }}>
-                  {fmtNum(shown)}<tspan fontSize={13} fill="#767676" dx={3}>{shown === null ? "" : s.unit}</tspan>
-                </text>
-                <text x={LEFT + plotW + 16} y={top + 56} fill="#767676" fontSize={12} style={{ fontFamily: "var(--font-barlow)" }}>
-                  {hover ? (hv === undefined ? "not logged" : "on this day") : `7-day avg ${fmtNum(s.avg7)}`}
+                <line x1={LEFT} x2={LEFT + plotW} y1={top + STRIP_H / 2} y2={top + STRIP_H / 2} stroke={c} strokeOpacity={0.12} />
+                <text x={0} y={top + STRIP_H / 2 + 4} fill={s.key === "stress" ? SIG : s.key === "energy" ? AMBER : "#e8ecdf"} fontSize={10}
+                  letterSpacing="0.8" style={{ fontFamily: "var(--font-plex-mono)", textTransform: "uppercase" }}>{s.label}</text>
+                <path d={d} fill="none" stroke={c} strokeWidth={1.25} strokeLinejoin="round" />
+                {hover && hv !== undefined && <rect x={x(hover) - 3} y={y(hv) - 3} width={6} height={6} fill={c} />}
+                <text x={LEFT + plotW + 20} y={top + STRIP_H / 2 + 8} fill={c} fontSize={22} fontWeight={700}
+                  style={{ fontFamily: "var(--font-barlow-cond)" }}>
+                  {fmtNum(shown)}{shown === null ? "" : unit}
                 </text>
               </g>
             );
           })}
-          {hover && <line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="#f2f2f2" strokeWidth={1} />}
+          {months.map((m) => (
+            <text key={m} x={x(m)} y={H + 16} fill="#5f6a60" fontSize={10} textAnchor="middle" style={{ fontFamily: "var(--font-plex-mono)" }}>
+              {MONTHS[parseYmd(m).getMonth()].toUpperCase()}
+            </text>
+          ))}
+          {hover && <line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="#e8ecdf" strokeOpacity={0.6} strokeDasharray="2 3" />}
         </svg>
-        {/* time ruler */}
-        <div className="relative mt-1 h-6" style={{ marginLeft: LEFT, width: plotW }} aria-hidden>
-          <div className="hud-ruler absolute inset-x-0 top-0 h-2.5" />
-          <span className="sys absolute left-0 top-3 text-[11px] text-ink-3">−{range}d</span>
-          <span className="sys absolute left-1/2 top-3 -translate-x-1/2 text-[11px] text-ink-3">−{Math.round(range / 2)}d</span>
-          <span className="sys absolute right-0 top-3 text-[11px] text-ink">Today</span>
-        </div>
+        <div className="sys mt-1 text-right text-[9px] text-ink-3">{hover ? "Values on this day" : "Right column: 7-day average"}</div>
       </div>
     </section>
   );

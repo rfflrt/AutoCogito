@@ -1,98 +1,107 @@
 import Link from "next/link";
-import { Empty, Meter, PageHeader, Panel } from "@/components/hud/Panel";
+import { Banner, BannerStat, Empty, Meter, PageHeader, Panel } from "@/components/hud/Panel";
 import { Heatmap } from "@/components/hud/Heatmap";
-import { MiniArea } from "@/components/hud/Charts";
-import { metricDefs, yearReview } from "@/lib/repo";
-import { fmtDate, MONTHS, WEEKDAYS } from "@/lib/dates";
+import { Columns } from "@/components/hud/Columns";
+import { entriesOnDate, yearReview } from "@/lib/repo";
+import { daysBetween, fmtDate, MONTHS, today } from "@/lib/dates";
+import { entryTitle, firstPara } from "@/lib/entryText";
 import { fmtNum } from "@/components/hud/viz";
 
 export const dynamic = "force-dynamic";
 
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const { year: ys } = await searchParams;
-  const year = Number(ys) || new Date().getFullYear();
+  const t = today();
+  const year = Number(ys) || Number(t.slice(0, 4));
   const r = yearReview(year);
-  const defs = new Map(metricDefs().map((d) => [d.key, d]));
-  const bestMonth = [...r.months].sort((a, b) => b.mood - a.mood)[0];
-  const bestWd = [...r.weekdays].sort((a, b) => b.mood - a.mood)[0];
-  const sum = (k: string) => r.sums.find((s) => s.key === k);
+  const yearDays = daysBetween(`${year}-01-01`, `${year + 1}-01-01`);
+  const elapsed = year < Number(t.slice(0, 4)) ? yearDays : year > Number(t.slice(0, 4)) ? 0 : daysBetween(`${year}-01-01`, t) + 1;
+  const moods = r.pixels.filter((p) => p.mood !== null);
+  const avgMood = moods.length ? moods.reduce((a, p) => a + p.mood!, 0) / moods.length : null;
+  const slug = (n: string) => n.replace(/\s+/g, "-").toLowerCase();
 
-  const big: { label: string; value: string; unit?: string }[] = [
-    { label: "Days logged", value: String(r.days) },
-    { label: "Words written", value: r.words.toLocaleString("en-GB") },
-    { label: "New people", value: String(r.newPeople) },
-  ];
-  if (sum("steps")) big.push({ label: "Steps walked", value: Math.round(sum("steps")!.total).toLocaleString("en-GB") });
-  if (sum("workout")) big.push({ label: "Workout time", value: fmtNum(sum("workout")!.total / 60), unit: "hours" });
-  if (sum("sleep")) big.push({ label: "Avg sleep", value: fmtNum(sum("sleep")!.avg), unit: "h / night" });
-  if (sum("spent")) big.push({ label: "Spent", value: Math.round(sum("spent")!.total).toLocaleString("en-GB"), unit: defs.get("spent")?.unit });
+  // highlights: the two best-mood days, from different months
+  const peaks: string[] = [];
+  for (const p of [...moods].sort((a, b) => b.mood! - a.mood! || b.words - a.words)) {
+    if (peaks.length === 2) break;
+    if (!peaks.some((d) => d.slice(0, 7) === p.date.slice(0, 7))) peaks.push(p.date);
+  }
+  const highlights = peaks.map((d) => ({ date: d, e: entriesOnDate(d)[0] })).filter((h) => h.e);
+  const monthData = Array.from({ length: 12 }, (_, i) => {
+    const m = r.months.find((x) => Number(x.m) === i + 1);
+    return { label: MONTHS[i][0], value: m ? m.mood : null };
+  }).slice(0, year === Number(t.slice(0, 4)) ? Number(t.slice(5, 7)) : 12);
 
   return (
     <>
       <PageHeader
-        title={`${year} · in review`}
-        sub="Your year, summarised."
-        right={
-          <div className="flex gap-1 font-mono text-xs">
-            {(r.years.length ? r.years : [year]).map((y) => (
-              <Link key={y} href={`/review?year=${y}`} className={`px-2 py-1 font-cond text-[12px] font-semibold uppercase tracking-wider ${y === year ? "bg-neon text-black" : "text-ink-3 hover:text-ink"}`}>{y}</Link>
+        crumb="Archive / Annual reconstruction"
+        title="Year review"
+        sub={`${year} · a year in signals, people and small victories.`}
+        right={r.years.length > 1 ? (
+          <nav className="mt-5 flex gap-2">
+            {r.years.map((y) => (
+              <Link key={y} href={`/review?year=${y}`} className={`sys px-2 py-0.5 text-[10px] ${y === year ? "glass text-white" : "text-sig hover:text-ink"}`}>{y}</Link>
             ))}
-          </div>
-        }
+          </nav>
+        ) : undefined}
       />
+
       {r.entries === 0 ? (
         <Empty href="/write" cta="Write an entry">No entries in {year}.</Empty>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {big.map((b, i) => (
-              <div key={b.label} className="hud-panel hud-boot p-5" style={{ animationDelay: `${i * 60}ms` }}>
-                <div className="hud-label">{b.label}</div>
-                <div className="dot mt-2 text-5xl text-ink md:text-6xl">{b.value}</div>
-                {b.unit && <div className="font-mono text-xs text-ink-3">{b.unit}</div>}
-              </div>
-            ))}
-          </div>
+          <Banner className="mb-6 !grid grid-cols-2 md:grid-cols-4">
+            <Stat value={String(year)} label={elapsed < yearDays ? "Year to date" : "Full year"} />
+            <Stat value={`${r.days} / ${elapsed}`} label="Days logged" />
+            <Stat value={String(r.entries)} label="Entries" />
+            <Stat value={fmtNum(avgMood)} label="Avg mood" />
+          </Banner>
 
-          <Panel title="Year in pixels · mood" kicker="PX" className="mt-4">
-            <Heatmap data={r.pixels} mode="mood" from={`${year}-01-01`} to={`${year}-12-31`} cell={13} />
+          <Panel n={1} title="365-day mood matrix" bodyClass="px-4 pb-4 pt-3">
+            <Heatmap data={r.pixels} mode="mood" from={`${year}-01-01`} to={`${year}-12-31`} cell={16}
+              legendLeft={<>{r.days} logged &nbsp;/&nbsp; {Math.max(0, elapsed - r.days)} unlogged &nbsp;/&nbsp; {yearDays - elapsed} upcoming</>} />
           </Panel>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-3">
-            <Panel title="Your people" kicker="01">
-              <Ranked items={r.topPeople.map((p) => ({ label: p.name, n: p.n, href: `/people/${encodeURIComponent(p.key)}`, cls: "text-tok-person" }))} unit="days" />
+          <div className="mt-5 grid gap-5 lg:grid-cols-2">
+            <Panel n={2} title="Mood by month" bodyClass="px-4 pb-3 pt-4">
+              {r.months.length ? <Columns data={monthData} height={130} /> : <p className="text-[12px] text-ink-3">No mood data.</p>}
             </Panel>
-            <Panel title="Your places" kicker="02">
-              <Ranked items={r.topPlaces.map((p) => ({ label: p.name, n: p.n, href: `/places/${encodeURIComponent(p.key)}`, cls: "text-tok-place" }))} unit="visits" />
-            </Panel>
-            <Panel title="Your topics" kicker="03">
-              <Ranked items={r.topTags.map((t) => ({ label: `#${t.name}`, n: t.n, href: `/timeline?tag=${encodeURIComponent(t.name)}&from=${year}-01-01&to=${year}-12-31`, cls: "text-tok-tag" }))} unit="entries" />
+            <Panel n={3} title="Highlights">
+              {highlights.length ? (
+                <ul className="space-y-6 pt-1">
+                  {highlights.map(({ date, e }) => (
+                    <li key={date}>
+                      <Link href={`/write?id=${e!.id}`} className="disp block text-[24px] uppercase text-ink hover:text-white">
+                        {fmtDate(date, { day: "2-digit", month: "short" })} / {entryTitle(e!.body).title}
+                      </Link>
+                      <p className="mt-1 line-clamp-2 text-[12px] text-ink-2">{firstPara(entryTitle(e!.body).rest).replace(/[@!#](?=[\p{L}\p{N}])/gu, "").replace(/\b[a-z_]+:\S+/g, "").trim()}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-[12px] text-ink-3">Log mood to surface your best days.</p>}
             </Panel>
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-3">
-            <Panel title="Mood by month" kicker="04" className="lg:col-span-2">
-              {r.months.length ? (
-                <MiniArea data={r.months.map((m) => ({ label: MONTHS[Number(m.m) - 1], value: Number(m.mood.toFixed(2)) }))} height={200} unit="/10" />
-              ) : <p className="text-sm text-ink-3">No mood data.</p>}
+          <div className="mt-5 grid gap-5 lg:grid-cols-3">
+            <Panel n={4} title="Top people">
+              <Top items={r.topPeople.slice(0, 3).map((p) => ({ k: `@${slug(p.name)}`, n: p.n, href: `/people/${encodeURIComponent(p.key)}` }))} cls="text-tok-person" />
             </Panel>
-            <Panel title="Highlights" kicker="05">
-              <ul className="space-y-3 text-[15px]">
-                {bestMonth && <li><span className="hud-label block">best month</span><span className="text-ink">{MONTHS[Number(bestMonth.m) - 1]}</span> <span className="font-mono text-xs text-ink-3">avg mood {bestMonth.mood.toFixed(1)}</span></li>}
-                {bestWd && <li><span className="hud-label block">happiest weekday</span><span className="text-ink">{WEEKDAYS[bestWd.w]}</span> <span className="font-mono text-xs text-ink-3">avg {bestWd.mood.toFixed(1)}</span></li>}
-                {r.bestDay && <li><span className="hud-label block">peak day</span><Link href={`/calendar?d=${r.bestDay.date}`} className="text-ink hover:text-neon">{fmtDate(r.bestDay.date)}</Link> <span className="font-mono text-xs text-ink-3">mood {r.bestDay.value}</span></li>}
-                {r.habits[0] && <li><span className="hud-label block">most kept habit</span><span className="text-ink">{r.habits[0].name}</span> <span className="font-mono text-xs text-ink-3">{r.habits[0].done} days</span></li>}
-              </ul>
+            <Panel n={5} title="Top places">
+              <Top items={r.topPlaces.slice(0, 3).map((p) => ({ k: `!${slug(p.name)}`, n: p.n, href: `/places/${encodeURIComponent(p.key)}` }))} cls="text-tok-place" />
+            </Panel>
+            <Panel n={6} title="Top topics">
+              <Top items={r.topTags.slice(0, 3).map((t) => ({ k: `#${t.name}`, n: t.n, href: `/timeline?tag=${encodeURIComponent(t.name)}&from=${year}-01-01&to=${year}-12-31` }))} cls="text-tok-tag" />
             </Panel>
           </div>
 
           {r.habits.length > 0 && (
-            <Panel title="Habits" kicker="06" className="mt-4">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Panel n={7} title="Habits kept" className="mt-5">
+              <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
                 {r.habits.map((h) => (
                   <div key={h.name}>
-                    <div className="mb-1 flex justify-between font-mono text-xs"><span className="text-ink">{h.name}</span><span className="text-ink-3">{h.done}/{h.n} · {Math.round((h.done / h.n) * 100)}%</span></div>
-                    <Meter value={h.done} max={h.n} color="#f2f2f2" />
+                    <div className="mb-1.5 flex justify-between text-[12px]"><span className="capitalize text-ink">{h.name.replace(/[-_]/g, " ")}</span><span className="text-data">{h.done} / {h.n}</span></div>
+                    <Meter value={h.done} max={h.n} />
                   </div>
                 ))}
               </div>
@@ -104,19 +113,20 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   );
 }
 
-function Ranked({ items, unit }: { items: { label: string; n: number; href: string; cls: string }[]; unit: string }) {
-  if (!items.length) return <p className="text-sm text-ink-3">Nothing yet.</p>;
+function Stat({ value, label }: { value: string; label: string }) {
+  return <BannerStat label={<span className="order-2">{label}</span>} value={value} className="flex flex-col-reverse gap-2 [&>div:last-child]:mt-0" />;
+}
+
+function Top({ items, cls }: { items: { k: string; n: number; href: string }[]; cls: string }) {
+  if (!items.length) return <p className="text-[12px] text-ink-3">Nothing yet.</p>;
   return (
-    <ol className="space-y-2">
-      {items.map((it, i) => (
-        <li key={it.href}>
-          <Link href={it.href} className="flex items-baseline gap-3 hover:opacity-80">
-            <span className="w-5 font-cond text-sm font-semibold text-neon">{i + 1}</span>
-            <span className={`flex-1 truncate text-lg font-semibold ${it.cls}`}>{it.label}</span>
-            <span className="font-mono text-xs text-ink-3">{it.n} {unit}</span>
-          </Link>
+    <ul className="space-y-5 pt-2">
+      {items.map((i) => (
+        <li key={i.href} className="grid grid-cols-[minmax(0,1fr)_auto] gap-6 text-[14px]">
+          <Link href={i.href} className={`truncate hover:underline ${cls}`}>{i.k}</Link>
+          <span className="tabular-nums text-data">{i.n}</span>
         </li>
       ))}
-    </ol>
+    </ul>
   );
 }

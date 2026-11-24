@@ -1,9 +1,13 @@
-/** Mono instrument: data is white; secondary series step down in grey. */
-export const VIZ = ["#f2f2f2", "#9a9a9a", "#cfcfcf", "#6e6e6e", "#f2f2f2"];
-export const SURFACE = "#000000";
-export const GRID = "rgba(255,255,255,0.1)";
-export const AXIS = "#767676";
-export const INK2 = "#ababab";
+/** Bone white for primary data, amber for secondary/"watch", crimson for emphasis and alerts. */
+export const DATA = "#c5e09b";
+export const AMBER = "#f0c050";
+export const SIG = "#ff6a3d";
+export const BAD = "#ff3b3b";
+export const VIZ = [DATA, AMBER, SIG, "#7f8c7a", DATA];
+export const SURFACE = "#0e1310";
+export const GRID = "rgba(197,224,155,0.08)";
+export const AXIS = "#5f6a60";
+export const INK2 = "#9aa596";
 
 function hexToRgb(h: string): [number, number, number] {
   const n = parseInt(h.slice(1), 16);
@@ -16,14 +20,24 @@ export function mix(a: string, b: string, t: number): string {
   return `#${c(r1, r2)}${c(g1, g2)}${c(b1, b2)}`;
 }
 
-/** Sequential: one hue, dim -> bright on the dark surface. */
-export function seq(t: number, hue = "#f2f2f2"): string {
-  return mix("#1c1c1c", hue, Math.max(0, Math.min(1, t)));
+/** Sequential: dim -> bone on the dark surface. */
+export function seq(t: number, hue = DATA): string {
+  return mix("#151c17", hue, Math.max(0, Math.min(1, t)));
 }
 
-/** Mood scale in a mono instrument: dim (low) to bright (high). */
+/** Mood scale for matrices: dark -> bone. */
 export function div(t: number): string {
-  return mix("#2a2a2a", "#f2f2f2", Math.max(0, Math.min(1, t)));
+  return mix("#18201a", DATA, Math.max(0, Math.min(1, t)));
+}
+
+/**
+ * Calendar tint for a 1–10 mood: low days glow red, steady days stay dark, high days glow bone.
+ * Returns a translucent fill so the grid keeps its depth.
+ */
+export function moodTint(mood: number): string {
+  if (mood <= 5) return `rgba(255,106,61,${(0.16 + (5 - mood) * 0.07).toFixed(2)})`;
+  if (mood < 7) return "rgba(197,224,155,0.07)";
+  return `rgba(197,224,155,${(0.1 + (mood - 7) * 0.06).toFixed(2)})`;
 }
 
 /** Map a metric value to [0,1] using its definition range or observed range. */
@@ -36,3 +50,5 @@ export function fmtNum(v: number | null | undefined, digits = 1): string {
   if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString("en-GB");
   return Number.isInteger(v) ? String(v) : v.toFixed(digits);
 }
+
+export const pad2 = (n: number) => String(Math.round(n)).padStart(2, "0");

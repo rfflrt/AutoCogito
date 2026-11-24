@@ -88,50 +88,59 @@ export function CommandPalette() {
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-[90] flex items-start justify-center bg-void/70 px-4 pt-[12vh] backdrop-blur-sm"
+          className="fixed inset-0 z-[90] flex items-start justify-center bg-black/75 px-4 pt-[12vh]"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
           onMouseDown={() => setOpen(false)}
         >
           <motion.div
-            className="hud-panel w-full max-w-xl overflow-hidden"
-            initial={{ y: -12, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: -8, opacity: 0 }}
+            className="w-full max-w-[800px] border border-sig bg-panel px-4 shadow-[0_0_60px_-20px_rgba(255,106,61,0.6)]"
+            initial={{ y: -10 }} animate={{ y: 0 }} exit={{ y: -6, opacity: 0 }}
             onMouseDown={(e) => e.stopPropagation()}
+            role="dialog" aria-label="Command interface"
           >
-            <div className="flex items-center gap-3 border-b border-line px-4">
-              <span className="font-mono text-neon">&gt;</span>
+            <div className="sys flex items-center border-b border-line py-3.5 text-[11px]">
+              <span className="text-sig">Command interface / AutoCogito</span>
+              <button onClick={() => setOpen(false)} className="ml-auto text-ink-2 hover:text-ink">Esc close</button>
+            </div>
+            <label className="glass mt-4 flex items-center gap-2 px-4">
+              <span className="disp text-[26px] text-white">&gt;</span>
               <input
                 ref={inputRef}
                 value={q}
                 onChange={(e) => { setQ(e.target.value); setSel(0); }}
                 onKeyDown={onKey}
-                placeholder="Search people, places, tags, entries or jump to a page"
-                className="h-12 w-full bg-transparent font-mono text-sm text-ink outline-none placeholder:text-ink-3"
+                placeholder="Go to…"
+                className="disp h-16 w-full bg-transparent text-[26px] text-white outline-none placeholder:text-white/70"
               />
-            </div>
-            <div className="max-h-[55vh] overflow-y-auto py-2">
-              {results.length === 0 && <div className="px-4 py-6 text-center font-mono text-xs text-ink-3">No signal.</div>}
+            </label>
+            <div className="max-h-[52vh] overflow-y-auto py-2">
+              {results.length === 0 && <div className="sys px-4 py-6 text-center text-[11px] text-ink-3">No signal.</div>}
               {results.map((r, i) => {
                 const header = r.group !== lastGroup ? r.group : null;
                 lastGroup = r.group;
-                const Icon = r.icon;
+                const code = NAV.find((n) => n.href === r.href && r.group === "Jump")?.code;
                 return (
                   <div key={`${r.group}-${r.href}-${i}`}>
-                    {header && <div className="hud-label px-4 pb-1 pt-3">{header}</div>}
+                    {header && <div className="sys px-4 pb-2 pt-4 text-[10px] text-sig">{header === "Jump" ? "Navigate" : header}</div>}
                     <button
                       onMouseEnter={() => setSel(i)}
                       onClick={() => go(r)}
-                      className={`flex w-full items-center gap-3 px-4 py-2 text-left ${i === sel ? "bg-neon/10" : ""}`}
+                      className={`grid w-full grid-cols-[64px_minmax(0,1fr)_auto] items-center px-4 py-3 text-left ${i === sel ? "bg-data text-[#0b100c]" : "text-ink"}`}
                     >
-                      <Icon size={15} className={i === sel ? "text-neon" : "text-ink-3"} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] text-ink">{r.label}</span>
-                        {r.sub && <span className="block truncate font-mono text-[11px] text-ink-3">{r.sub}</span>}
+                      <span className={`sys text-[11px] ${i === sel ? "" : "text-sig"}`}>{code ?? <r.icon size={13} />}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[17px]">{r.label}</span>
+                        {r.sub && <span className={`block truncate text-[11px] ${i === sel ? "text-[#0b100c]/70" : "text-ink-3"}`}>{r.sub}</span>}
                       </span>
-                      {i === sel && <CornerDownLeft size={13} className="text-ink-3" />}
+                      {i === sel && <CornerDownLeft size={14} />}
                     </button>
                   </div>
                 );
               })}
+            </div>
+            <div className="sys flex flex-wrap gap-x-8 gap-y-1 border-t border-line py-3 text-[9px] text-ink-2">
+              <span>↑↓ Navigate</span><span>↵ Open</span><span>Ctrl K Toggle</span>
+              <span className="ml-auto normal-case tracking-normal text-ink-3">Everything is one command away.</span>
             </div>
           </motion.div>
         </motion.div>

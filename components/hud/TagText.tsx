@@ -2,11 +2,11 @@ import Link from "next/link";
 import { segments, type Token } from "@/lib/parser";
 
 const cls: Record<Token["type"], string> = {
-  person: "text-tok-person font-semibold underline decoration-1 underline-offset-4",
-  place: "text-tok-place font-semibold underline decoration-dotted decoration-1 underline-offset-4",
-  tag: "text-tok-tag italic",
-  metric: "text-tok-metric font-mono text-[0.9em]",
-  habit: "text-tok-habit font-mono text-[0.9em]",
+  person: "text-tok-person underline decoration-dotted decoration-ink-3 underline-offset-4",
+  place: "text-tok-place",
+  tag: "text-tok-tag",
+  metric: "text-tok-metric",
+  habit: "text-tok-habit",
 };
 
 export function hrefFor(t: Token): string | null {
@@ -17,20 +17,13 @@ export function hrefFor(t: Token): string | null {
   return null;
 }
 
-/** Renders diary text with linked, colored tokens. */
+/** Renders diary text with linked, coloured tokens. */
 export function TagText({ body, className = "" }: { body: string; className?: string }) {
   return (
     <div className={`whitespace-pre-wrap break-words leading-relaxed ${className}`}>
       {segments(body).map((s, i) => {
         if (!s.token) return <span key={i}>{s.text}</span>;
         const t = s.token;
-        if (t.type === "habit") {
-          return (
-            <span key={i} className={cls.habit}>
-              {t.value ? "◉" : "○"} {t.name}
-            </span>
-          );
-        }
         const href = hrefFor(t);
         return href ? (
           <Link key={i} href={href} className={`${cls[t.type]} hover:underline`}>{s.text}</Link>
@@ -49,5 +42,25 @@ export function Snippet({ text }: { text: string }) {
     <span className="whitespace-pre-wrap">
       {parts.map((p, i) => (p.startsWith("⟦") ? <mark key={i} className="hud-hit">{p.slice(1, -1)}</mark> : <span key={i}>{p}</span>))}
     </span>
+  );
+}
+
+/** One row of entity tokens: mood:8  @maya  !kissa-orbit  #connection */
+export function TokenRow({
+  people = [], places = [], tags = [], metrics = [], habits = [], className = "",
+}: {
+  people?: { key: string; name: string }[]; places?: { key: string; name: string }[]; tags?: string[];
+  metrics?: { key: string; value: string }[]; habits?: { key: string; done: boolean }[]; className?: string;
+}) {
+  const slug = (n: string) => n.replace(/\s+/g, "-").toLowerCase();
+  if (!people.length && !places.length && !tags.length && !metrics.length && !habits.length) return null;
+  return (
+    <div className={`flex flex-wrap gap-x-6 gap-y-1 text-[12px] ${className}`}>
+      {metrics.map((m) => <Link key={m.key} href={`/metrics?m=${encodeURIComponent(m.key)}`} className="text-tok-metric hover:underline">{m.key}:{m.value}</Link>)}
+      {people.map((p) => <Link key={p.key} href={`/people/${encodeURIComponent(p.key)}`} className="text-tok-person hover:underline">@{slug(p.name)}</Link>)}
+      {places.map((p) => <Link key={p.key} href={`/places/${encodeURIComponent(p.key)}`} className="text-tok-place hover:underline">!{slug(p.name)}</Link>)}
+      {tags.map((t) => <Link key={t} href={`/timeline?tag=${encodeURIComponent(t)}`} className="text-tok-tag hover:underline">#{t}</Link>)}
+      {habits.map((h) => <span key={h.key} className={h.done ? "text-tok-habit" : "text-ink-3"}>[{h.done ? "x" : " "}]{h.key}</span>)}
+    </div>
   );
 }

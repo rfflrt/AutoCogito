@@ -4,7 +4,7 @@ import { metricSeries, peopleReminders } from "./repo";
 
 export type Verdict = "nominal" | "watch" | "alert" | "nodata";
 
-export interface Reading { label: string; value: number | null; unit: string }
+export interface Reading { label: string; value: number | null; unit: string; /** recent minus 30-day baseline */ delta?: number | null }
 
 export interface MagiSystem {
   id: "mind" | "body" | "bonds";
@@ -35,12 +35,14 @@ function window(key: string) {
   return { recent: avg(recent), base: avg(base), n: recent.length };
 }
 
+const diff = (w: { recent: number | null; base: number | null }) => (w.recent !== null && w.base !== null ? w.recent - w.base : null);
+
 function mind(): MagiSystem {
   const mood = window("mood"), energy = window("energy"), stress = window("stress");
   const readings = [
-    { label: "Mood", value: mood.recent, unit: "/10" },
-    { label: "Energy", value: energy.recent, unit: "/10" },
-    { label: "Stress", value: stress.recent, unit: "/10" },
+    { label: "Mood", value: mood.recent, unit: "/10", delta: diff(mood) },
+    { label: "Energy", value: energy.recent, unit: "/10", delta: diff(energy) },
+    { label: "Stress", value: stress.recent, unit: "/10", delta: diff(stress) },
   ];
   if (mood.recent === null) {
     return { id: "mind", name: "MIND", index: 1, verdict: "nodata", readings, reasons: ["No mood logged this week. Add mood:7 to an entry."] };
@@ -75,9 +77,9 @@ function body(): MagiSystem {
       UNION SELECT date FROM habit_logs WHERE name IN ('exercise','workout','run','gym') AND done=1 AND date > ?
     )`).get(addDays(t, -7), addDays(t, -7)) as { n: number }).n;
   const readings = [
-    { label: "Sleep", value: sleep.recent, unit: "h" },
+    { label: "Sleep", value: sleep.recent, unit: "h", delta: diff(sleep) },
     { label: "Active days", value: activeDays, unit: "/7" },
-    { label: "Steps", value: steps.recent === null ? null : Math.round(steps.recent), unit: "" },
+    { label: "Steps", value: steps.recent === null ? null : Math.round(steps.recent), unit: "", delta: diff(steps) },
   ];
   if (sleep.recent === null && steps.recent === null && activeDays === 0) {
     return { id: "body", name: "BODY", index: 2, verdict: "nodata", readings, reasons: ["No sleep or activity logged this week. Try sleep:7.5 or workout:30."] };
@@ -112,8 +114,8 @@ function bonds(): MagiSystem {
   const total = (db().prepare("SELECT count(*) n FROM people").get() as { n: number }).n;
   const overdue = peopleReminders(3);
   const readings = [
-    { label: "People this week", value: week.length, unit: "" },
-    { label: "Moments together", value: week.reduce((a, b) => a + b.n, 0), unit: "" },
+    { label: "People", value: week.length, unit: "" },
+    { label: "Moments", value: week.reduce((a, b) => a + b.n, 0), unit: "" },
     { label: "Overdue", value: overdue.length, unit: "" },
   ];
   if (total === 0) {

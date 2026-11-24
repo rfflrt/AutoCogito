@@ -1,12 +1,16 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, PenLine } from "lucide-react";
 import { Empty, PageHeader, Panel } from "@/components/hud/Panel";
-import { EntryCard } from "@/components/hud/EntryCard";
+import { TagText } from "@/components/hud/TagText";
 import { entriesOnDate, heatmapData } from "@/lib/repo";
+import { parse } from "@/lib/parser";
+import { entryTime, entryTitle, firstPara } from "@/lib/entryText";
 import { MONTHS, pad, parseYmd, today } from "@/lib/dates";
-import { div } from "@/components/hud/viz";
+import { fmtNum, moodTint, pad2 } from "@/components/hud/viz";
 
 export const dynamic = "force-dynamic";
+
+const FULL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS_PL = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string; d?: string }> }) {
   const sp = await searchParams;
@@ -17,66 +21,145 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const first = new Date(y, m - 1, 1);
   const daysInMonth = new Date(y, m, 0).getDate();
   const lead = (first.getDay() + 6) % 7;
-  const data = new Map(heatmapData(`${month}-01`).filter((d) => d.date.startsWith(month)).map((d) => [d.date, d]));
+  const cells = Math.ceil((lead + daysInMonth) / 7) * 7;
   const prev = m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
   const next = m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`;
+  const heat = heatmapData(`${prev}-01`);
+  const data = new Map(heat.filter((d) => d.date.startsWith(month)).map((d) => [d.date, d]));
+  const prevMoods = heat.filter((d) => d.date.startsWith(prev) && d.mood !== null).map((d) => d.mood!);
+
+  // month summary
+  const inMonth = [...data.values()];
+  const moods = inMonth.filter((d) => d.mood !== null).map((d) => d.mood!);
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const avgMood = avg(moods);
+  const prevAvg = avg(prevMoods);
+  const elapsed = month === t.slice(0, 7) ? Number(t.slice(8)) : month < t.slice(0, 7) ? daysInMonth : 0;
+  const entriesN = inMonth.reduce((a, d) => a + d.n, 0);
+  const byWd = new Map<number, number[]>();
+  for (const d of inMonth) if (d.mood !== null) {
+    const w = parseYmd(d.date).getDay();
+    byWd.set(w, [...(byWd.get(w) ?? []), d.mood]);
+  }
+  const bestWd = [...byWd].filter(([, xs]) => xs.length >= 2).sort((a, b) => avg(b[1])! - avg(a[1])!)[0];
+
+  // selected day
   const dayEntries = entriesOnDate(selected);
+  const metrics = new Map<string, number>();
+  const habits: { key: string; done: boolean }[] = [];
+  for (const e of dayEntries) {
+    const p = parse(e.body);
+    for (const x of p.metrics) if (x.value !== null) metrics.set(x.key, x.value);
+    habits.push(...p.habits);
+  }
+  const lead0 = dayEntries[0];
+  const selMood = metrics.get("mood") ?? null;
 
   return (
     <>
-      <PageHeader title="Calendar" sub="Every day at a glance. Colour shows mood." />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Panel
-          title={`${MONTHS[m - 1]} ${y}`}
-          kicker="CAL"
-          right={
-            <div className="flex items-center gap-1">
-              <Link href={`/calendar?m=${prev}&d=${selected}`} className="hud-btn hud-btn-ghost !px-2" aria-label="Previous month"><ChevronLeft size={14} /></Link>
-              <Link href={`/calendar?d=${t}`} className="hud-label px-2 hover:text-neon">today</Link>
-              <Link href={`/calendar?m=${next}&d=${selected}`} className="hud-btn hud-btn-ghost !px-2" aria-label="Next month"><ChevronRight size={14} /></Link>
-            </div>
-          }
-        >
-          <div className="grid grid-cols-7 gap-1.5">
-            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} className="hud-label text-center">{d}</div>)}
-            {Array.from({ length: lead }, (_, i) => <div key={`l${i}`} />)}
-            {Array.from({ length: daysInMonth }, (_, i) => {
-              const date = `${month}-${pad(i + 1)}`;
+      <PageHeader crumb="Archive / Temporal matrix" title="Calendar" sub="A month of small signals. A pattern begins to emerge." />
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0">
+          <div className="mb-5 flex flex-wrap items-center gap-6">
+            <h2 className="disp text-[34px] uppercase text-ink">{FULL_MONTHS[m - 1]} {y}</h2>
+            <nav className="sys ml-auto flex gap-8 text-[11px]">
+              <Link href={`/calendar?m=${prev}&d=${selected}`} className="hud-link">← {MONTHS[(m + 10) % 12]}</Link>
+              <Link href={`/calendar?d=${t}`} className="hud-link">Today</Link>
+              <Link href={`/calendar?m=${next}&d=${selected}`} className="hud-link">{MONTHS[m % 12]} →</Link>
+            </nav>
+          </div>
+          <div className="grid grid-cols-7 gap-2">
+            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} className="sys pb-1 text-[10px] text-ink-3">{d}</div>)}
+            {Array.from({ length: cells }, (_, i) => {
+              const day = i - lead + 1;
+              if (day < 1 || day > daysInMonth) return <div key={i} className="aspect-[1.08] bg-panel" />;
+              const date = `${month}-${pad(day)}`;
               const v = data.get(date);
               const isSel = date === selected;
-              const isToday = date === t;
+              const future = date > t;
+              const style: React.CSSProperties =
+                isSel ? {} : v?.mood != null ? { background: moodTint(v.mood) } : { background: "var(--color-panel)" };
               return (
                 <Link
                   key={date}
                   href={`/calendar?m=${month}&d=${date}`}
-                  className={`relative flex aspect-square flex-col items-center justify-center rounded-none border font-mono text-sm transition-colors ${
-                    isSel ? "border-neon text-ink" : "border-line text-ink-2 hover:border-line-strong"
-                  } ${date > t ? "opacity-40" : ""}`}
-                  style={v ? { background: v.mood !== null ? `${div((v.mood - 1) / 9)}33` : "rgba(255,255,255,0.12)" } : undefined}
-                  title={v ? `${v.n} entr${v.n === 1 ? "y" : "ies"}${v.mood !== null ? ` · mood ${v.mood.toFixed(1)}` : ""}` : "no entry"}
+                  aria-current={isSel ? "date" : undefined}
+                  className={`flex aspect-[1.08] flex-col p-2.5 transition-[filter] hover:brightness-125 ${isSel ? "glass" : ""}`}
+                  style={style}
                 >
-                  <span className={isToday ? "text-neon" : ""}>{i + 1}</span>
-                  {v && (
-                    <span className="mt-0.5 h-1 w-4 rounded-full" style={{ background: v.mood !== null ? div((v.mood - 1) / 9) : "var(--color-neon)" }} />
+                  <span className={`num text-[24px] ${isSel ? "text-white" : future ? "text-ink-3" : "text-ink"}`}>{pad2(day)}</span>
+                  {!future && (
+                    <>
+                      <span className={`mt-auto text-[11px] ${isSel ? "text-white" : "text-ink"}`}>
+                        {v ? (v.mood !== null ? `M ${v.mood.toFixed(1)}` : "M —") : "—"}
+                      </span>
+                      <span className={`sys text-[9px] ${isSel ? "text-white/80" : "text-ink-3"}`}>
+                        {v ? `${pad2(v.n)} ${v.n === 1 ? "log" : "logs"}` : "No log"}
+                      </span>
+                    </>
                   )}
                 </Link>
               );
             })}
           </div>
-        </Panel>
+          <div className="sys mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-[9px] text-ink-3">
+            <span>Mood scale</span>
+            <Swatch bg={moodTint(2)} label="1–3 low" />
+            <Swatch bg={moodTint(5.5)} label="4–6 steady" />
+            <Swatch bg={moodTint(9)} label="7–10 high" />
+            <Swatch bg="var(--color-panel)" label="No data" />
+          </div>
+        </div>
 
-        <Panel
-          title={parseYmd(selected).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-          kicker="DAY"
-          right={<Link href={`/write?date=${selected}`} className="hud-btn !py-1"><PenLine size={13} /> add</Link>}
-        >
-          {dayEntries.length ? (
-            <div className="space-y-3">{dayEntries.map((e) => <EntryCard key={e.id} entry={e} />)}</div>
-          ) : (
-            <Empty href={`/write?date=${selected}`} cta="Log this day">No entry for this day.</Empty>
-          )}
-        </Panel>
+        <div className="min-w-0 space-y-5">
+          <Panel title={<>Selected / {parseYmd(selected).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).toUpperCase()}</>}>
+            {lead0 ? (
+              <>
+                <div className="flex items-baseline gap-6 py-2">
+                  <span className="num text-[64px] text-data">{selMood === null ? "—" : pad2(selMood)}</span>
+                  <span className="sys text-[10px] text-ink-2">Mood / 10</span>
+                </div>
+                <h3 className="disp mt-3 text-[26px] text-ink">{entryTitle(lead0.body).title}</h3>
+                <div className="mt-2 text-[13px] text-ink">{entryTime(lead0.created_at)}</div>
+                <TagText body={firstPara(entryTitle(lead0.body).rest)} className="text-[13px] text-ink" />
+                {dayEntries.length > 1 && <div className="sys mt-2 text-[10px] text-ink-3">+ {dayEntries.length - 1} more record{dayEntries.length > 2 ? "s" : ""}</div>}
+                <dl className="mt-5 grid grid-cols-[80px_1fr] gap-y-0.5 border-t border-line pt-4 text-[12px]">
+                  {[...metrics].filter(([k]) => k !== "mood").slice(0, 5).map(([k, v]) => (
+                    <div key={k} className="contents"><dt className="uppercase text-ink">{k}</dt><dd className="text-data">{fmtNum(v)}</dd></div>
+                  ))}
+                  {habits.length > 0 && <><dt className="text-ink">HABITS</dt><dd className="text-data">{habits.filter((h) => h.done).length} / {habits.length}</dd></>}
+                </dl>
+                <div className="mt-6 flex gap-6">
+                  <Link href={`/timeline?from=${selected}&to=${selected}`} className="hud-link">Open day →</Link>
+                  <Link href={`/write?date=${selected}`} className="hud-link">+ Add record</Link>
+                </div>
+              </>
+            ) : (
+              <Empty href={selected <= t ? `/write?date=${selected}` : undefined} cta="Log this day">No record for this day.</Empty>
+            )}
+          </Panel>
+
+          <Panel title="Month summary">
+            <div className="flex items-baseline gap-6 py-2">
+              <span className="num text-[48px] text-data">{fmtNum(avgMood)}</span>
+              <span className="sys text-[10px] leading-relaxed text-ink-2">
+                Avg mood<br />
+                {avgMood !== null && prevAvg !== null && <>{avgMood >= prevAvg ? "↑" : "↓"} {Math.abs(avgMood - prevAvg).toFixed(1)} vs {MONTHS[(m + 10) % 12]}</>}
+              </span>
+            </div>
+            <div className="sys mt-4 grid grid-cols-[auto_auto_1fr] gap-x-3 text-[10px] leading-relaxed text-ink">
+              <span>{data.size} days logged</span><span className="text-ink-3">/</span><span>{elapsed} elapsed</span>
+              <span>{entriesN} entries</span><span className="text-ink-3">/</span><span>{elapsed ? Math.round((data.size / elapsed) * 100) : 0}% coverage</span>
+            </div>
+            {bestWd && <p className="mt-5 text-[12px] text-ink-2">Most present on {DAYS_PL[bestWd[0]]}.</p>}
+          </Panel>
+        </div>
       </div>
     </>
   );
 }
+
+function Swatch({ bg, label }: { bg: string; label: string }) {
+  return <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5" style={{ background: bg }} />{label}</span>;
+}
+

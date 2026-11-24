@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // isolated throwaway database for this test file
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autocogto-test-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autocogito-test-"));
 process.env.DIARY_DB = path.join(dir, "test.db");
 
 type Repo = typeof import("./repo");

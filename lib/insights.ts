@@ -153,3 +153,77 @@ export function scatter(a: string, b: string) {
 }
 
 export type { MetricDef };
+
+/**
+ * Data for the Insights screen panels. Everything is an association over the given window.
+ */
+export function insightPanels(days = 90) {
+  const all = dailyMetricTable();
+  const end = [...all.keys()].sort().pop() ?? "";
+  const from = end ? addDays(end, -days + 1) : "";
+  const table = new Map([...all].filter(([d]) => d >= from));
+  const mood = moodByDate(table);
+  const base = mood.size ? avg([...mood.values()]) : null;
+
+  // 01: sleep (yesterday) vs mood (today)
+  const sleepPts: { date: string; x: number; y: number }[] = [];
+  for (const [date, row] of table) {
+    const prev = table.get(addDays(date, -1));
+    if (prev && "sleep" in prev && "mood" in row) sleepPts.push({ date, x: prev.sleep, y: row.mood });
+  }
+  const sleepR = sleepPts.length >= 3 ? pearson(sleepPts.map((p) => p.x), sleepPts.map((p) => p.y)) : null;
+
+  // 02: yesterday's X -> today's mood, as a signed mood difference (above vs below X's median)
+  const lagged: { label: string; diff: number; n: number }[] = [];
+  const defs = new Map(metricDefs().map((d) => [d.key, d]));
+  for (const key of new Set([...table.values()].flatMap((r) => Object.keys(r)))) {
+    if (key === "mood" || defs.get(key)?.type === "text") continue;
+    const pairs: [number, number][] = [];
+    for (const [date, row] of table) {
+      const prev = table.get(addDays(date, -1));
+      if (prev && key in prev && "mood" in row) pairs.push([prev[key], row.mood]);
+    }
+    if (pairs.length < MIN_DAYS) continue;
+    const xs = pairs.map((p) => p[0]).sort((a, b) => a - b);
+    const med = xs[Math.floor(xs.length / 2)];
+    const hi = pairs.filter((p) => p[0] > med).map((p) => p[1]);
+    const lo = pairs.filter((p) => p[0] <= med).map((p) => p[1]);
+    if (hi.length < 4 || lo.length < 4) continue;
+    const label = defs.get(key)?.label ?? key;
+    lagged.push({ label: `${label} > ${Number.isInteger(med) ? med : med.toFixed(1)}${defs.get(key)?.unit === "h" ? "h" : ""}`, diff: avg(hi) - avg(lo), n: pairs.length });
+  }
+  lagged.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+
+  // 03: habits, mood on done vs missed days
+  const habitRows = db().prepare(`SELECT date, name, max(done) done FROM habit_logs WHERE date >= ? GROUP BY date, name`).all(from) as { date: string; name: string; done: number }[];
+  const habits = [...groupBy(habitRows, (h) => h.name)].map(([name, rs]) => {
+    const on = rs.filter((r) => r.done && mood.has(r.date)).map((r) => mood.get(r.date)!);
+    const off = rs.filter((r) => !r.done && mood.has(r.date)).map((r) => mood.get(r.date)!);
+    return { name, done: on.length ? avg(on) : null, missed: off.length ? avg(off) : null, n: on.length + off.length };
+  }).filter((h) => h.n >= 6).sort((a, b) => b.n - a.n);
+
+  // 04: people & places vs baseline
+  const MIN_SHARED = 5;
+  const social: { label: string; kind: "person" | "place"; key: string; diff: number; n: number }[] = [];
+  for (const [kind, sql] of [
+    ["person", `SELECT p.key, p.name, e.date FROM entry_people x JOIN people p ON p.id=x.person_id JOIN entries e ON e.id=x.entry_id WHERE e.date >= ?`],
+    ["place", `SELECT p.key, p.name, e.date FROM entry_places x JOIN places p ON p.id=x.place_id JOIN entries e ON e.id=x.entry_id WHERE e.date >= ?`],
+  ] as const) {
+    const rows = db().prepare(sql).all(from) as { key: string; name: string; date: string }[];
+    for (const [key, rs] of groupBy(rows, (r) => r.key)) {
+      const on = [...new Set(rs.map((r) => r.date))].filter((d) => mood.has(d)).map((d) => mood.get(d)!);
+      if (on.length < MIN_SHARED || base === null) continue;
+      social.push({ label: rs[0].name, kind, key, diff: avg(on) - base, n: on.length });
+    }
+  }
+  social.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+
+  // 05: weekday rhythm (Mon..Sun)
+  const wd = Array.from({ length: 7 }, (_, i) => {
+    const w = (i + 1) % 7;
+    const xs = [...mood].filter(([d]) => parseYmd(d).getDay() === w).map(([, v]) => v);
+    return { label: "MTWTFSS"[i], value: xs.length ? avg(xs) : null };
+  });
+
+  return { days, pairedDays: sleepPts.length, sleepPts, sleepR, lagged: lagged.slice(0, 5), habits: habits.slice(0, 4), social: social.slice(0, 5), weekday: wd, base, minShared: MIN_SHARED };
+}

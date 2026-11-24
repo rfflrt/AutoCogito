@@ -1,5 +1,5 @@
 /**
- * AutoCogto entry parser.
+ * AutoCogito entry parser.
  *
  * Syntax inside free text:
  *   @Name          person      (@Joao-Silva -> "Joao Silva")

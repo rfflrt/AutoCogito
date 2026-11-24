@@ -379,8 +379,9 @@ export function totals() {
     (SELECT count(*) FROM people) people,
     (SELECT count(*) FROM places) places,
     (SELECT count(*) FROM tags) tags,
+    (SELECT min(date) FROM entries) first,
     (SELECT coalesce(sum(length(body) - length(replace(body, ' ', '')) + 1),0) FROM entries) words`).get() as
-    { entries: number; days: number; people: number; places: number; tags: number; words: number };
+    { entries: number; days: number; people: number; places: number; tags: number; first: string | null; words: number };
 }
 
 export function onThisDay(): Entry[] {
@@ -433,14 +434,25 @@ export function graphData() {
     FROM entry_mentions x JOIN entry_mentions y ON y.entry_id=x.entry_id AND y.para=x.para AND y.kind='place'
     JOIN people a ON a.id=x.ref_id JOIN places b ON b.id=y.ref_id
     WHERE x.kind='person' GROUP BY x.ref_id, y.ref_id`).all() as { s: string; t: string; n: number }[];
+  // the most used topics, linked to the people and places they share a paragraph with
+  const tags = d.prepare(`SELECT t.name, count(*) n FROM tags t JOIN entry_tags et ON et.tag_id=t.id GROUP BY t.id ORDER BY n DESC LIMIT 14`).all() as { name: string; n: number }[];
+  const tagNames = new Set(tags.map((t) => t.name));
+  const xt = d.prepare(`SELECT x.kind, CASE x.kind WHEN 'person' THEN a.key ELSE b.key END s, t.name t, count(DISTINCT x.entry_id) n
+    FROM entry_mentions x JOIN entry_mentions y ON y.entry_id=x.entry_id AND y.para=x.para AND y.kind='tag'
+    JOIN tags t ON t.id=y.ref_id
+    LEFT JOIN people a ON x.kind='person' AND a.id=x.ref_id
+    LEFT JOIN places b ON x.kind='place' AND b.id=x.ref_id
+    WHERE x.kind IN ('person','place') GROUP BY x.kind, x.ref_id, y.ref_id`).all() as { kind: "person" | "place"; s: string; t: string; n: number }[];
   return {
     nodes: [
       ...people.map((p) => ({ id: `person:${p.key}`, name: p.name, kind: "person" as const, n: p.n, key: p.key })),
       ...places.map((p) => ({ id: `place:${p.key}`, name: p.name, kind: "place" as const, n: p.n, key: p.key })),
+      ...tags.map((t) => ({ id: `tag:${t.name}`, name: t.name, kind: "tag" as const, n: t.n, key: t.name })),
     ],
     links: [
       ...pp.map((l) => ({ source: `person:${l.s}`, target: `person:${l.t}`, n: l.n })),
       ...pl.map((l) => ({ source: `person:${l.s}`, target: `place:${l.t}`, n: l.n })),
+      ...xt.filter((l) => tagNames.has(l.t)).map((l) => ({ source: `${l.kind}:${l.s}`, target: `tag:${l.t}`, n: l.n })),
     ],
   };
 }
@@ -488,7 +500,7 @@ export function suggestions() {
 export function exportAll() {
   const d = db();
   return {
-    app: "AutoCogto",
+    app: "AutoCogito",
     version: 1,
     exported_at: new Date().toISOString(),
     entries: d.prepare("SELECT date, body, created_at, updated_at FROM entries ORDER BY date, id").all(),
@@ -500,7 +512,7 @@ export function exportAll() {
 
 export function exportMarkdown(): string {
   const rows = db().prepare("SELECT date, body FROM entries ORDER BY date, id").all() as { date: string; body: string }[];
-  return `# AutoCogto diary\n\n` + rows.map((r) => `## ${r.date} (${parseYmd(r.date).toLocaleDateString("en-GB", { weekday: "long" })})\n\n${r.body.trim()}\n`).join("\n");
+  return `# AutoCogito diary\n\n` + rows.map((r) => `## ${r.date} (${parseYmd(r.date).toLocaleDateString("en-GB", { weekday: "long" })})\n\n${r.body.trim()}\n`).join("\n");
 }
 
 export function importAll(data: ReturnType<typeof exportAll>, mode: "merge" | "replace") {
@@ -522,4 +534,27 @@ export function importAll(data: ReturnType<typeof exportAll>, mode: "merge" | "r
         .run(p.key, p.name, p.notes ?? "", p.lat ?? null, p.lng ?? null);
     }
   })();
+}
+
+/** Entries and distinct logged days per month ("YYYY-MM"). */
+export function monthStats(): Map<string, { entries: number; days: number }> {
+  const rows = db().prepare(`SELECT substr(date,1,7) m, count(*) entries, count(DISTINCT date) days FROM entries GROUP BY m`).all() as { m: string; entries: number; days: number }[];
+  return new Map(rows.map((r) => [r.m, { entries: r.entries, days: r.days }]));
+}
+
+/** Per-person mention dates since `from`, and average day-mood when they appear. */
+export function peopleSignals(from: string) {
+  const d = db();
+  const dates = d.prepare(`SELECT p.key, e.date FROM entry_people ep JOIN people p ON p.id=ep.person_id JOIN entries e ON e.id=ep.entry_id
+    WHERE e.date >= ?`).all(from) as { key: string; date: string }[];
+  const moods = d.prepare(`SELECT p.key, avg(m.v) mood FROM people p
+    JOIN (SELECT DISTINCT ep.person_id, e.date FROM entry_people ep JOIN entries e ON e.id=ep.entry_id) x ON x.person_id=p.id
+    JOIN (SELECT date, avg(value) v FROM metric_values WHERE key='mood' GROUP BY date) m ON m.date=x.date
+    GROUP BY p.id`).all() as { key: string; mood: number }[];
+  const social = d.prepare(`SELECT
+      (SELECT avg(v) FROM (SELECT date, avg(value) v FROM metric_values WHERE key='mood' GROUP BY date) m
+        WHERE m.date IN (SELECT e.date FROM entries e JOIN entry_people ep ON ep.entry_id=e.id)) withPeople,
+      (SELECT avg(v) FROM (SELECT date, avg(value) v FROM metric_values WHERE key='mood' GROUP BY date) m
+        WHERE m.date NOT IN (SELECT e.date FROM entries e JOIN entry_people ep ON ep.entry_id=e.id)) alone`).get() as { withPeople: number | null; alone: number | null };
+  return { dates, mood: new Map(moods.map((m) => [m.key, m.mood])), social };
 }

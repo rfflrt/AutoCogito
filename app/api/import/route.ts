@@ -10,7 +10,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
   if (!data || !Array.isArray(data.entries)) {
-    return NextResponse.json({ error: "Not an AutoCogto export (missing entries[])" }, { status: 400 });
+    return NextResponse.json({ error: "Not an AutoCogito export (missing entries[])" }, { status: 400 });
   }
   importAll(data, mode);
   return NextResponse.json({ ok: true, totals: totals() });

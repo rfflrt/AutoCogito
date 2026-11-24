@@ -1,47 +1,75 @@
 import { addDays, fmtDate, today } from "@/lib/dates";
 
+/**
+ * Compliance bars: one row per habit, one cell per day.
+ * done = solid bone, missed = dim block, not logged = faint outline.
+ */
 export function HabitGrid({
-  logs, names, days = 28, cell = 14,
-}: { logs: { date: string; name: string; done: number }[]; names: string[]; days?: number; cell?: number }) {
+  logs, names, days = 28, streaks, showAxis = true,
+}: {
+  logs: { date: string; name: string; done: number }[]; names: string[]; days?: number; cell?: number;
+  streaks?: Record<string, { current: number; best: number }>; showAxis?: boolean;
+}) {
   const end = today();
   const dates = Array.from({ length: days }, (_, i) => addDays(end, i - days + 1));
   const map = new Map(logs.map((l) => [`${l.date}|${l.name}`, l.done]));
-  const gap = 3, left = 96;
+  const ticks = days > 30 ? [0, Math.floor(days / 3), Math.floor((2 * days) / 3), days - 1] : [0, days - 1];
+
   return (
-    <div>
-      <svg viewBox={`0 0 ${left + days * (cell + gap)} ${names.length * (cell + gap) + 18}`} width="100%" style={{ maxWidth: left + days * (cell + gap) }} role="img" aria-label="Habit completion grid">
-        {names.map((n, ri) => {
-          return (
-            <g key={n} transform={`translate(0,${ri * (cell + gap)})`}>
-              <text x={0} y={cell - 3} fontSize={11} fill="var(--color-ink-2)" fontFamily="var(--font-mono)">{n.length > 11 ? n.slice(0, 10) + "…" : n}</text>
-              {dates.map((d, ci) => {
+    <div className="overflow-x-auto">
+      <div className={`grid items-center gap-x-4 gap-y-3 ${streaks ? "grid-cols-[110px_minmax(0,1fr)_88px]" : "grid-cols-[90px_minmax(0,1fr)]"}`}>
+        {streaks && (
+          <>
+            <span /><span />
+            <span className="sys text-right text-[9px] text-ink-3">Current / best</span>
+          </>
+        )}
+        {names.map((n) => (
+          <div key={n} className="contents">
+            <span className="sys truncate text-[10px] text-ink">{n.replace(/[-_]/g, " ")}</span>
+            <div className="flex gap-[3px]">
+              {dates.map((d) => {
                 const v = map.get(`${d}|${n}`);
-                const x = left + ci * (cell + gap);
                 return (
-                  <g key={d}>
-                    {v === 1 ? (
-                      <rect x={x} width={cell} height={cell} rx={3} fill="#f2f2f2" />
-                    ) : v === 0 ? (
-                      <rect x={x + 0.75} y={0.75} width={cell - 1.5} height={cell - 1.5} rx={3} fill="none" stroke="#f2f2f2" strokeOpacity={0.55} strokeWidth={1.5} />
-                    ) : (
-                      <circle cx={x + cell / 2} cy={cell / 2} r={1.5} fill="var(--color-ink-3)" />
-                    )}
-                    <rect x={x - 1} y={-1} width={cell + 2} height={cell + 2} fill="transparent">
-                      <title>{`${n} · ${fmtDate(d)} · ${v === 1 ? "done" : v === 0 ? "missed" : "not logged"}`}</title>
-                    </rect>
-                  </g>
+                  <span
+                    key={d}
+                    title={`${n} · ${fmtDate(d)} · ${v === 1 ? "done" : v === 0 ? "missed" : "not logged"}`}
+                    className="h-[22px] min-w-[3px] flex-1"
+                    style={
+                      v === 1 ? { background: "var(--color-data)" }
+                      : v === 0 ? { background: "rgb(197 224 155 / 0.14)" }
+                      : { background: "transparent", boxShadow: "inset 0 0 0 1px rgb(197 224 155 / 0.1)" }
+                    }
+                  />
                 );
               })}
-            </g>
-          );
-        })}
-        <text x={left} y={names.length * (cell + gap) + 12} fontSize={9} fill="var(--color-ink-3)" fontFamily="var(--font-mono)">{fmtDate(dates[0], { day: "2-digit", month: "short" })}</text>
-        <text x={left + days * (cell + gap) - gap} y={names.length * (cell + gap) + 12} fontSize={9} textAnchor="end" fill="var(--color-ink-3)" fontFamily="var(--font-mono)">today</text>
-      </svg>
-      <div className="mt-1 flex gap-4 font-mono text-[10px] text-ink-3">
-        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#f2f2f2]" /> done</span>
-        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm border border-[#f2f2f2]/60" /> missed</span>
-        <span className="flex items-center gap-1"><span className="inline-block h-1 w-1 rounded-full bg-ink-3" /> not logged</span>
+            </div>
+            {streaks && (
+              <span className="sys text-right text-[11px] text-data">
+                {String(streaks[n]?.current ?? 0).padStart(2, "0")}D / {String(streaks[n]?.best ?? 0).padStart(2, "0")}D
+              </span>
+            )}
+          </div>
+        ))}
+        {showAxis && (
+          <>
+            <span />
+            <div className="relative h-3">
+              {ticks.map((i) => (
+                <span key={i} className="sys absolute top-0 whitespace-nowrap text-[9px] text-ink-3"
+                  style={{ left: `${(i / (days - 1)) * 100}%`, transform: i === days - 1 ? "translateX(-100%)" : i === 0 ? "none" : "translateX(-50%)" }}>
+                  {fmtDate(dates[i], { day: "2-digit", month: "short" }).toUpperCase()}
+                </span>
+              ))}
+            </div>
+            {streaks && <span />}
+          </>
+        )}
+      </div>
+      <div className="sys mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[9px] text-ink-3">
+        <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 bg-data" /> Complete</span>
+        <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 bg-data/15" /> Missed</span>
+        <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 ring-1 ring-inset ring-data/15" /> Not logged</span>
       </div>
     </div>
   );

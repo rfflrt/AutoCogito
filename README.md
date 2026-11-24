@@ -1,6 +1,6 @@
-# AutoCogto
+# AutoCogito
 
-A personal diary and life-metrics console. You write your days in free text and tag as you go. AutoCogto pulls out the people, places, topics, metrics and habits in each entry, then turns them into dashboards, search, maps, a relationship graph, automatic insights and a yearly review.
+A personal diary and life-metrics console. You write your days in free text and tag as you go. AutoCogito pulls out the people, places, topics, metrics and habits in each entry, then turns them into dashboards, search, maps, a relationship graph, automatic insights and a yearly review.
 
 Everything runs locally. Your diary is a single SQLite file on your machine and is never committed or sent anywhere.
 
@@ -20,7 +20,7 @@ npm run dev:demo       # http://localhost:3000 running on the demo data
 
 ## How tags work
 
-You write normally. When you save, AutoCogto scans the text for five kinds of token, links them to the entry, and leaves the text itself exactly as you wrote it.
+You write normally. When you save, AutoCogito scans the text for five kinds of token, links them to the entry, and leaves the text itself exactly as you wrote it.
 
 ```
 Had lunch with @Ana and @João-Silva at !Cafe-Luso. #work #food

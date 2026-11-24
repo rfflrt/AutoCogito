@@ -6,11 +6,11 @@ import { today } from "@/lib/dates";
 
 /** Consistent snapshot of the SQLite file. */
 export async function GET() {
-  const tmp = path.join(os.tmpdir(), `autocogto-backup-${Date.now()}.db`);
+  const tmp = path.join(os.tmpdir(), `autocogito-backup-${Date.now()}.db`);
   await db().backup(tmp);
   const buf = fs.readFileSync(tmp);
   fs.rmSync(tmp, { force: true });
   return new Response(buf, {
-    headers: { "content-type": "application/vnd.sqlite3", "content-disposition": `attachment; filename="autocogto-${today()}.db"` },
+    headers: { "content-type": "application/vnd.sqlite3", "content-disposition": `attachment; filename="autocogito-${today()}.db"` },
   });
 }

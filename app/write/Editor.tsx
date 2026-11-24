@@ -2,9 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, Hash, MapPin, Plus, Save, Trash2, User } from "lucide-react";
-import { parse, segments, setHabit, setMetric, tokenize, toKey, type Token } from "@/lib/parser";
+import { CornerDownLeft, Minus, Plus, Trash2 } from "lucide-react";
+import { parse, segments, setHabit, setMetric, toKey, type Token } from "@/lib/parser";
 import type { MetricDef } from "@/lib/repo";
+import { joinHeading, splitHeading } from "@/lib/entryText";
+import { fmtDate } from "@/lib/dates";
 import { PageHeader, Panel } from "@/components/hud/Panel";
 
 interface Suggest {
@@ -16,32 +18,35 @@ interface Suggest {
 }
 
 const PROMPTS = [
+  "A private channel. Write freely; the system finds the signal.",
   "What made today different from yesterday?",
   "Who did you spend time with, and how did it feel?",
   "What drained your energy? What gave it back?",
   "One small win worth remembering.",
-  "What are you looking forward to?",
-  "Something you learned today.",
   "Where did your attention go?",
 ];
 
 const tokCls: Record<Token["type"], string> = {
-  // overlay must keep glyph widths identical to the textarea: underline/background only, no weight change
-  person: "text-tok-person bg-white/10 underline underline-offset-4",
-  place: "text-tok-place bg-white/10 underline decoration-dotted underline-offset-4",
+  // overlay must keep glyph widths identical to the textarea: colour only, no weight change
+  person: "text-tok-person bg-data/10",
+  place: "text-tok-place bg-warn/10",
   tag: "text-tok-tag",
   metric: "text-tok-metric",
   habit: "text-tok-habit",
 };
 
+const AC_LABEL = { "@": "Person matches", "!": "Place matches", "#": "Topic matches" } as const;
+
 const DRAFT_KEY = "autocogto-draft";
-const editorFont = "font-mono text-[15px] leading-7";
-const editorPad = "px-4 py-3";
+const editorFont = "font-mono text-[15px] leading-[1.4rem]";
+const editorPad = "px-0 py-1";
 
 export function Editor({ initial }: { initial: { id?: number; date: string; body: string } }) {
   const router = useRouter();
+  const init = splitHeading(initial.body);
   const [date, setDate] = useState(initial.date);
-  const [body, setBody] = useState(initial.body);
+  const [title, setTitle] = useState(init.title);
+  const [text, setText] = useState(init.rest);
   const [saved, setSaved] = useState(initial.body);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState("");
@@ -50,17 +55,30 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
   const [acIndex, setAcIndex] = useState(0);
   const [acPos, setAcPos] = useState<{ top: number; left: number } | null>(null);
   const [newHabit, setNewHabit] = useState("");
+  const [clock, setClock] = useState("");
   const ta = useRef<HTMLTextAreaElement>(null);
   const mirrorMarker = useRef<HTMLSpanElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const prompt = useMemo(() => PROMPTS[new Date().getDate() % PROMPTS.length], []);
+  const body = joinHeading(title, text);
   const dirty = body !== saved || date !== initial.date;
+
+  useEffect(() => {
+    const tick = () => setClock(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
+    tick();
+    const t = setInterval(tick, 15000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     fetch("/api/suggest").then((r) => r.json()).then(setSugg).catch(() => {});
     if (!initial.id) {
       const d = localStorage.getItem(DRAFT_KEY);
-      if (d && !initial.body) setBody(d);
+      if (d && !initial.body) {
+        const s = splitHeading(d);
+        setTitle(s.title);
+        setText(s.rest);
+      }
     }
   }, [initial.id, initial.body]);
 
@@ -76,15 +94,15 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
     ta.current.focus();
     ta.current.setSelectionRange(pos, pos);
     setCaret(pos);
-  }, [body]);
+  }, [text]);
 
   // auto-grow
   useEffect(() => {
     const el = ta.current;
     if (!el) return;
     el.style.height = "0px";
-    el.style.height = Math.max(320, el.scrollHeight) + "px";
-  }, [body]);
+    el.style.height = Math.max(300, el.scrollHeight) + "px";
+  }, [text]);
 
   // warn on leave with unsaved changes
   useEffect(() => {
@@ -94,10 +112,11 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
   }, [dirty, body]);
 
   const parsed = useMemo(() => parse(body), [body]);
+  const edit = (next: string) => { setText(next); setStatus("idle"); };
 
   /* ---------------------------------------------------- autocomplete */
   const ac = useMemo(() => {
-    const before = body.slice(0, caret);
+    const before = text.slice(0, caret);
     const m = before.match(/(?:^|[^\p{L}\p{N}_])([@!#])([\p{L}\p{N}_-]*)$/u);
     if (!m || !sugg) return null;
     const sym = m[1] as "@" | "!" | "#";
@@ -109,25 +128,24 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
     const items = pool
       .filter((p) => !q || p.key.startsWith(q) || p.key.includes(q) || p.label.toLowerCase().includes(q))
       .filter((p) => p.key !== q)
-      .slice(0, 7);
+      .slice(0, 6);
     if (!items.length) return null;
     return { sym, start: caret - m[2].length, items };
-  }, [body, caret, sugg]);
+  }, [text, caret, sugg]);
 
   useEffect(() => {
     setAcIndex(0);
     if (ac && mirrorMarker.current) {
-      setAcPos({ top: mirrorMarker.current.offsetTop + 28, left: Math.min(mirrorMarker.current.offsetLeft, (ta.current?.clientWidth ?? 400) - 240) });
+      setAcPos({ top: mirrorMarker.current.offsetTop + 30, left: Math.min(mirrorMarker.current.offsetLeft, (ta.current?.clientWidth ?? 400) - 360) });
     } else setAcPos(null);
   }, [ac]);
 
   const applyAc = useCallback((label: string) => {
     if (!ac) return;
     const token = label.trim().replace(/\s+/g, "-");
-    const next = body.slice(0, ac.start) + token + " " + body.slice(caret);
-    setBody(next);
+    edit(text.slice(0, ac.start) + token + " " + text.slice(caret));
     pendingCaret.current = ac.start + token.length + 1;
-  }, [ac, body, caret]);
+  }, [ac, text, caret]);
 
   /* ---------------------------------------------------- save */
   const save = useCallback(async () => {
@@ -187,170 +205,218 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
   const numbers = (sugg?.metrics ?? []).filter((m) => m.type === "number");
   const habitList = [...new Set([...(sugg?.habits ?? []), ...parsed.habits.map((h) => h.key)])];
   const habitState = (k: string) => parsed.habits.find((h) => h.key === k)?.done ?? null;
+  const habitsDone = parsed.habits.filter((h) => h.done).length;
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  const draftLine =
+    status === "saving" ? "Committing…"
+    : status === "error" ? "Save failed"
+    : !dirty ? (initial.id || status === "saved" ? "Record committed" : "Empty record")
+    : initial.id ? "Unsaved changes" : "Draft saved locally";
 
   return (
     <>
       <PageHeader
-        title={initial.id ? "Edit entry" : "New entry"}
-        sub={<span className="italic text-ink-3">{prompt}</span>}
-        right={
-          <>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="hud-input !w-auto" aria-label="Entry date" />
-            {initial.id && <button onClick={remove} className="hud-btn hud-btn-danger"><Trash2 size={14} /> Delete</button>}
-            <button onClick={save} disabled={status === "saving"} className="hud-btn">
-              {status === "saved" && !dirty ? <Check size={14} /> : <Save size={14} />}
-              {status === "saving" ? "Saving…" : status === "saved" && !dirty ? "Saved" : "Save"}
-            </button>
-          </>
-        }
+        crumb="Input / Daily record"
+        title={initial.id ? "Edit record" : "Write"}
+        sub={prompt}
+        right={initial.id ? <button onClick={remove} className="hud-btn hud-btn-danger mt-4 !text-[15px]"><Trash2 size={14} /> Delete</button> : undefined}
       />
-      {error && <div className="mb-3 border border-bad/40 bg-bad/10 px-3 py-2 font-mono text-xs text-bad">{error}</div>}
+      {error && <div className="mb-4 border border-bad bg-bad/10 px-3 py-2 text-xs text-bad">{error}</div>}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
-        <div className="space-y-4">
-          <Panel title="Log" kicker="W1" bodyClass="p-0" right={<span className="hud-label">{dirty ? "● unsaved" : "synced"} · ctrl+s</span>}>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
+        <div className="min-w-0 space-y-5">
+          <Panel n={1} title="Free-text input" bodyClass="px-4 pb-4">
+            <div className="sys flex flex-wrap items-center gap-x-5 gap-y-1 py-4 text-[10px] text-ink-2">
+              <label className="relative cursor-pointer hover:text-ink">
+                {fmtDate(date, { day: "2-digit", month: "short", year: "numeric" }).toUpperCase()}
+                <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Entry date"
+                  className="absolute inset-0 cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full" />
+              </label>
+              <span suppressHydrationWarning>{clock}</span>
+              <span>/</span>
+              <span className={dirty ? "text-warn" : "text-data"}>{draftLine}</span>
+            </div>
+
+            <input
+              value={title}
+              onChange={(e) => { setTitle(e.target.value); setStatus("idle"); }}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); ta.current?.focus(); } }}
+              placeholder="Title (optional)"
+              aria-label="Title"
+              className="disp mb-3 w-full bg-transparent text-[32px] text-ink outline-none placeholder:text-ink-3/60"
+            />
+
             <div className="relative">
               {/* highlight layer */}
               <div aria-hidden className={`pointer-events-none absolute inset-0 whitespace-pre-wrap break-words ${editorFont} ${editorPad} text-ink`}>
-                {segments(body).map((s, i) => (s.token ? <span key={i} className={tokCls[s.token.type]}>{s.text}</span> : <span key={i}>{s.text}</span>))}
+                {segments(text).map((s, i) => (s.token ? <span key={i} className={tokCls[s.token.type]}>{s.text}</span> : <span key={i}>{s.text}</span>))}
                 {"\n"}
               </div>
               {/* caret mirror for autocomplete placement */}
               <div aria-hidden className={`invisible absolute inset-0 whitespace-pre-wrap break-words ${editorFont} ${editorPad}`}>
-                {body.slice(0, Math.max(0, caret))}<span ref={mirrorMarker}>&#8203;</span>
+                {text.slice(0, Math.max(0, caret))}<span ref={mirrorMarker}>&#8203;</span>
               </div>
               <textarea
                 ref={ta}
-                value={body}
-                onChange={(e) => { setBody(e.target.value); setCaret(e.target.selectionStart); setStatus("idle"); }}
+                value={text}
+                onChange={(e) => { edit(e.target.value); setCaret(e.target.selectionStart); }}
                 onKeyDown={onKeyDown}
                 onKeyUp={(e) => { if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) || !ac) syncCaret(); }}
                 onClick={syncCaret}
                 onBlur={() => setTimeout(() => setAcPos(null), 150)}
                 spellCheck
-                autoFocus
-                placeholder={"Today I had coffee with @Ana at !Cafe-Luso… #work\n\nmood:7 energy:6 sleep:7.5 [x]meditate"}
-                className={`relative block w-full resize-none bg-transparent ${editorFont} ${editorPad} text-transparent caret-neon outline-none placeholder:text-ink-3 selection:bg-neon/25 selection:text-transparent`}
+                autoFocus={!!initial.id || !title}
+                placeholder={"Long walk with @maya after work. We stopped at !kissa-orbit…  #connection\n\nmood:8 energy:6 sleep:6.5h [x]walk [ ]meditate"}
+                className={`relative block w-full resize-none bg-transparent ${editorFont} ${editorPad} text-transparent caret-sig outline-none placeholder:text-ink-3 selection:bg-sig/30 selection:text-transparent`}
               />
               {ac && acPos && (
-                <div className="absolute z-20 w-60 overflow-hidden rounded-none border border-line-strong bg-panel" style={{ top: acPos.top, left: Math.max(8, acPos.left) }}>
+                <div className="absolute z-20 w-[340px] border border-line-strong bg-[#090c0a] shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ top: acPos.top, left: Math.max(0, acPos.left) }}>
+                  <div className="sys px-3 pb-2 pt-3 text-[10px] text-sig">{AC_LABEL[ac.sym]}</div>
                   {ac.items.map((it, i) => (
                     <button
                       key={it.key}
                       onMouseDown={(e) => { e.preventDefault(); applyAc(it.label); }}
-                      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left font-mono text-sm ${i === acIndex ? "bg-neon/15 text-ink" : "text-ink-2"}`}
+                      className={`grid w-full grid-cols-[120px_1fr] gap-3 px-3 py-2.5 text-left text-[13px] ${i === acIndex ? "bg-data text-[#0b100c]" : "text-ink-2 hover:bg-panel-2"}`}
                     >
-                      {ac.sym === "@" ? <User size={13} className="text-tok-person" /> : ac.sym === "!" ? <MapPin size={13} className="text-tok-place" /> : <Hash size={13} className="text-tok-tag" />}
-                      {it.label}
+                      <span>{ac.sym}{it.key}</span>
+                      <span className="truncate">{ac.sym === "#" ? "" : it.label}</span>
                     </button>
                   ))}
-                  <div className="border-t border-line px-3 py-1 font-mono text-[10px] text-ink-3">↑↓ · enter/tab · esc</div>
                 </div>
               )}
             </div>
+
+            <div className="sys mt-4 flex gap-6 border-t border-line pt-3 text-[9px] text-ink-3">
+              <span>↑↓ Select</span><span>↵ Insert</span><span>Esc Dismiss</span>
+              <span className="ml-auto">Private by default / Ctrl+S commit</span>
+            </div>
           </Panel>
 
-          <Panel title="Detected" kicker="W2">
-            <div className="flex flex-wrap gap-1.5">
-              {parsed.people.map((p) => <span key={p.key} className="hud-chip"><User size={11} className="text-tok-person" />{p.name}</span>)}
-              {parsed.places.map((p) => <span key={p.key} className="hud-chip"><MapPin size={11} className="text-tok-place" />{p.name}</span>)}
-              {parsed.tags.map((t) => <span key={t} className="hud-chip"><Hash size={11} className="text-tok-tag" />{t}</span>)}
-              {parsed.metrics.map((m) => <span key={m.key} className="hud-chip"><span className="text-tok-metric">{m.key}</span>{m.value ?? m.text}</span>)}
-              {parsed.habits.map((h) => <span key={h.key} className="hud-chip"><span className="text-tok-habit">{h.done ? "◉" : "○"}</span>{h.key}</span>)}
-              {tokenize(body).length === 0 && <span className="text-sm text-ink-3">Nothing tagged yet. Use @person, !place, #tag, key:value, [x]habit.</span>}
+          <Panel n={4} title="Syntax guide">
+            <div className="grid gap-x-10 gap-y-4 md:grid-cols-[auto_1fr]">
+              <div className="grid grid-cols-3 gap-x-8 gap-y-1 text-[13px]">
+                <span className="text-tok-person">@person</span><span className="text-tok-place">!place</span><span className="text-tok-tag">#topic</span>
+                <span className="text-tok-metric">mood:8</span><span className="text-tok-metric">sleep:7.5h</span><span className="text-tok-metric">steps:8200</span>
+                <span className="text-tok-habit">[x]habit</span><span className="col-span-2 text-tok-habit">[ ]habit → missed</span>
+              </div>
+              <p className="text-[11px] leading-relaxed text-ink-2">
+                Plain language first. Structure is optional. A blank line starts a new moment: only things in the same paragraph get linked.
+              </p>
             </div>
           </Panel>
         </div>
 
-        <div className="space-y-4">
-          <Panel title="Ratings" kicker="M1">
+        <div className="min-w-0 space-y-5">
+          <Panel n={2} title="Detected entities">
+            <dl className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
+              <Row k="Person" v={parsed.people.map((p) => <span key={p.key} className="text-tok-person">@{p.key} <span className="text-ink-2">{p.name}</span></span>)} />
+              <Row k="Place" v={parsed.places.map((p) => <span key={p.key} className="text-tok-place">!{p.key} <span className="text-ink-2">{p.name}</span></span>)} />
+              <Row k="Topic" v={parsed.tags.map((t) => <span key={t} className="text-tok-tag">#{t}</span>)} />
+              <dt className="sys pt-0.5 text-[10px] text-ink-2">Metrics</dt>
+              <dd className="text-data">{p2(parsed.metrics.length)} parsed <span className="text-ink-3">/</span> Habits {p2(parsed.habits.length)}</dd>
+            </dl>
+            <div className="sys mt-5 flex items-center gap-2 text-[9px] text-ink-3">
+              <span className="hud-pulse inline-block h-1.5 w-1.5 rounded-full bg-data" /> Parsing live <span>/</span> No errors
+            </div>
+          </Panel>
+
+          <Panel n={3} title="Ratings + numbers">
             <div className="space-y-4">
               {ratings.map((m) => {
                 const v = metricVal(m.key);
                 const min = m.min ?? 1, max = m.max ?? 10;
+                const cur = v ?? Math.round((min + max) / 2);
                 return (
                   <div key={m.key}>
-                    <div className="mb-1 flex items-center justify-between">
-                      <label htmlFor={`r-${m.key}`} className="hud-label">{m.label}</label>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm tabular-nums text-ink">{v ?? "—"}<span className="text-ink-3">{m.unit}</span></span>
-                        {v !== null && <button onClick={() => setBody(setMetric(body, m.key, null))} className="font-mono text-[10px] text-ink-3 hover:text-bad">clear</button>}
-                      </div>
+                    <div className="flex items-center justify-between text-[13px]">
+                      <label htmlFor={`r-${m.key}`} className="text-ink">{m.label}</label>
+                      <span className="flex items-center gap-2 tabular-nums text-data">
+                        {v === null ? <span className="text-ink-3">—</span> : <>{p2(v)} <span className="text-ink-3">/ {max}</span></>}
+                        {v !== null && <button onClick={() => edit(setMetric(text, m.key, null))} className="sys text-[9px] text-ink-3 hover:text-bad" aria-label={`Clear ${m.label}`}>×</button>}
+                      </span>
                     </div>
                     <input
                       id={`r-${m.key}`}
                       type="range" min={min} max={max} step={1}
-                      value={v ?? Math.round((min + max) / 2)}
-                      onChange={(e) => setBody(setMetric(body, m.key, Number(e.target.value)))}
-                      className={`w-full ${v === null ? "opacity-40" : ""}`}
+                      value={cur}
+                      onChange={(e) => edit(setMetric(text, m.key, Number(e.target.value)))}
+                      className={`hud-range mt-1 ${v === null ? "opacity-35" : ""}`}
+                      style={{ ["--fill" as string]: `${((cur - min) / (max - min)) * 100}%` }}
                     />
                   </div>
                 );
               })}
-            </div>
-          </Panel>
-
-          <Panel title="Measures" kicker="M2">
-            <div className="grid grid-cols-2 gap-3">
               {numbers.map((m) => {
                 const v = metricVal(m.key);
+                const step = m.key === "steps" ? 500 : m.key === "sleep" ? 0.5 : 1;
+                const set = (n: number | null) => edit(setMetric(text, m.key, n === null ? null : Math.max(0, Math.round(n * 100) / 100)));
                 return (
-                  <label key={m.key} className="block">
-                    <span className="hud-label">{m.label}{m.unit && <span className="normal-case"> ({m.unit})</span>}</span>
-                    <input
-                      type="number" inputMode="decimal" step="any"
-                      value={v ?? ""}
-                      onChange={(e) => setBody(setMetric(body, m.key, e.target.value === "" ? null : Number(e.target.value)))}
-                      className="hud-input mt-1 !py-1"
-                    />
-                  </label>
+                  <div key={m.key} className="flex items-center justify-between gap-3">
+                    <label htmlFor={`n-${m.key}`} className="sys truncate text-[10px] text-ink-2">{m.label}{m.unit && <> / {m.unit}</>}</label>
+                    <div className="flex items-center bg-[#090c0a]">
+                      <button onClick={() => set((v ?? 0) - step)} className="px-2 py-1.5 text-ink-3 hover:text-ink" aria-label={`Decrease ${m.label}`}><Minus size={12} /></button>
+                      <input
+                        id={`n-${m.key}`}
+                        type="number" inputMode="decimal" step="any"
+                        value={v ?? ""}
+                        onChange={(e) => set(e.target.value === "" ? null : Number(e.target.value))}
+                        className="w-16 bg-transparent text-right text-[13px] tabular-nums text-data outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                      <button onClick={() => set((v ?? 0) + step)} className="px-2 py-1.5 text-ink-3 hover:text-ink" aria-label={`Increase ${m.label}`}><Plus size={12} /></button>
+                    </div>
+                  </div>
                 );
               })}
+              {!ratings.length && !numbers.length && <p className="text-[12px] text-ink-3">Metrics appear here once you define them in Settings.</p>}
             </div>
           </Panel>
 
-          <Panel title="Habits" kicker="M3">
-            <div className="flex flex-wrap gap-1.5">
+          <Panel n={5} title="Habit check">
+            <ul className="space-y-0.5 text-[13px]">
               {habitList.map((h) => {
                 const s = habitState(h);
                 return (
-                  <button
-                    key={h}
-                    onClick={() => setBody(setHabit(body, h, s === null ? true : s ? false : null))}
-                    title="click: done → missed → not logged"
-                    className={`hud-chip cursor-pointer ${s === true ? "!border-tok-habit !text-ink bg-tok-habit/15" : s === false ? "!border-tok-habit/40 line-through" : ""}`}
-                  >
-                    <span className="text-tok-habit">{s === true ? "◉" : s === false ? "○" : "·"}</span>{h}
-                  </button>
+                  <li key={h}>
+                    <button
+                      onClick={() => edit(setHabit(text, h, s === null ? true : s ? false : null))}
+                      title="click: done → missed → not logged"
+                      className={`flex w-full gap-4 py-0.5 text-left hover:text-white ${s === true ? "text-data" : s === false ? "text-ink-3 line-through" : "text-ink-2"}`}
+                    >
+                      <span className="w-6 shrink-0">{s === true ? "[x]" : s === false ? "[ ]" : " · "}</span>
+                      <span>{h.replace(/[-_]/g, " ")}</span>
+                    </button>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
             <form
               className="mt-3 flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 const k = toKey(newHabit.trim().replace(/\s+/g, "-"));
-                if (k) setBody(setHabit(body, k, true));
+                if (k) edit(setHabit(text, k, true));
                 setNewHabit("");
               }}
             >
-              <input value={newHabit} onChange={(e) => setNewHabit(e.target.value)} placeholder="new habit" className="hud-input !py-1" />
-              <button className="hud-btn hud-btn-alt !px-2" aria-label="Add habit"><Plus size={14} /></button>
+              <input value={newHabit} onChange={(e) => setNewHabit(e.target.value)} placeholder="+ new habit" className="hud-input !py-1.5 !text-[12px]" />
             </form>
+            <div className="sys mt-4 text-[9px] text-ink-3">{habitsDone} of {parsed.habits.length} complete</div>
           </Panel>
 
-          <Panel title="Syntax" kicker="?">
-            <ul className="space-y-1 font-mono text-xs text-ink-2">
-              <li><span className="text-tok-person">@Name</span> person · use - for spaces</li>
-              <li><span className="text-tok-place">!Place</span> place</li>
-              <li><span className="text-tok-tag">#tag</span> topic</li>
-              <li><span className="text-tok-metric">key:value</span> metric (sleep:7.5h)</li>
-              <li><span className="text-tok-habit">[x]habit</span> done · <span className="text-tok-habit">[ ]habit</span> missed</li>
-              <li className="pt-1 text-ink-3">blank line = new moment · only things in the same paragraph get linked</li>
-            </ul>
-          </Panel>
+          <button onClick={save} disabled={status === "saving"} className="hud-btn w-full !py-4 !text-[24px]">
+            {status === "saving" ? "Committing…" : status === "saved" && !dirty ? "Record committed" : "Commit daily record"} <CornerDownLeft size={18} />
+          </button>
         </div>
       </div>
+    </>
+  );
+}
+
+function Row({ k, v }: { k: string; v: React.ReactNode[] }) {
+  return (
+    <>
+      <dt className="sys pt-0.5 text-[10px] text-ink-2">{k}</dt>
+      <dd className="flex min-w-0 flex-col">{v.length ? v : <span className="text-ink-3">—</span>}</dd>
     </>
   );
 }

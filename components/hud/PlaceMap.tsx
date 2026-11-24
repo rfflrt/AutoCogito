@@ -48,7 +48,7 @@ export function PlaceMap({ places, editKey, height = 420 }: { places: MapPlace[]
       for (const p of located) {
         const r = 6 + 14 * Math.sqrt(p.n / maxN);
         const m = L.circleMarker([p.lat!, p.lng!], {
-          radius: r, color: "#f2f2f2", weight: 1.5, fillColor: "#f2f2f2", fillOpacity: 0.2,
+          radius: r, color: "#ff6a3d", weight: 1.5, fillColor: "#ff6a3d", fillOpacity: 0.35,
         }).addTo(g);
         m.bindTooltip(`${p.name} · ${p.n} visit${p.n === 1 ? "" : "s"}`, { direction: "top" });
         if (!editKey) m.on("click", () => router.push(`/places/${encodeURIComponent(p.key)}`));

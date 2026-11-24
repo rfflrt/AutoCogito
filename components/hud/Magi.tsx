@@ -1,94 +1,139 @@
 import type { MagiResult, MagiSystem, Verdict } from "@/lib/magi";
 import { fmtNum } from "./viz";
+import { Panel } from "./Panel";
 
-const STATE: Record<Verdict, { band: string; text: string; word: string }> = {
-  // mono instrument: nominal is plain white; colour only when something needs you
-  nominal: { band: "#f2f2f2", text: "#000", word: "Nominal" },
-  watch: { band: "#ffb020", text: "#000", word: "Watch" },
-  alert: { band: "#ff2a2a", text: "#000", word: "Alert" },
-  nodata: { band: "#3a3a3a", text: "#f2f2f2", word: "No data" },
+/** Verdicts as the MAGI would stamp them. */
+const STATE: Record<Verdict, { color: string; word: string; kanji: string; vote: string }> = {
+  nominal: { color: "#c5e09b", word: "Nominal", kanji: "承認", vote: "Approve" },
+  watch: { color: "#f0c050", word: "Watch", kanji: "保留", vote: "Hold" },
+  alert: { color: "#ff3b3b", word: "Alert", kanji: "否決", vote: "Reject" },
+  nodata: { color: "#5f6a60", word: "No vote", kanji: "待機", vote: "Standby" },
+};
+
+/** Each life system runs on one of the three cores, like the original trio. */
+const CORE: Record<MagiSystem["id"], { name: string; n: number }> = {
+  mind: { name: "MELCHIOR", n: 1 },
+  bonds: { name: "BALTHASAR", n: 2 },
+  body: { name: "CASPER", n: 3 },
 };
 
 type Cut = "bottom" | "top-right" | "top-left";
-// chamfer the corner(s) that face the MAGI hub
+const C = 46;
 const SHAPE: Record<Cut, (c: number) => string> = {
   bottom: (c) => `polygon(0 0, 100% 0, 100% calc(100% - ${c}px), calc(100% - ${c}px) 100%, ${c}px 100%, 0 calc(100% - ${c}px))`,
   "top-right": (c) => `polygon(0 0, calc(100% - ${c}px) 0, 100% ${c}px, 100% 100%, 0 100%)`,
   "top-left": (c) => `polygon(${c}px 0, 100% 0, 100% 100%, 0 100%, 0 ${c}px)`,
 };
 
-function Unit({ s, cut }: { s: MagiSystem; cut: Cut }) {
+function Core({ s, cut }: { s: MagiSystem; cut: Cut }) {
   const st = STATE[s.verdict];
+  const core = CORE[s.id];
+  const lines = s.readings.filter((r) => r.value !== null).slice(0, 3);
   return (
-    <div className="h-full p-[2px]" style={{ background: st.band, clipPath: SHAPE[cut](40) }}>
-      <div className="flex h-full flex-col bg-black" style={{ clipPath: SHAPE[cut](39) }}>
-        <div className={`flex items-end justify-between gap-3 px-4 pb-1.5 pt-2 ${cut === "top-left" ? "pl-12" : ""} ${cut === "top-right" ? "pr-12" : ""}`}
-          style={{ background: st.band, color: st.text }}>
-          <h3 className="title-card text-[46px]">{s.name}<span className="sys ml-1 text-xl">-{s.index}</span></h3>
-          <p className="sys pb-1 text-2xl">{st.word}</p>
-        </div>
-        <div className="flex flex-1 flex-col gap-3 px-4 py-3">
-          <dl className="grid grid-cols-3 gap-3">
-            {s.readings.map((r) => (
-              <div key={r.label} className="border-l-2 border-line pl-2">
-                <dt className="hud-label">{r.label}</dt>
-                <dd className="dot text-[46px] text-ink">
-                  {fmtNum(r.value)}<span className="sys ml-1 text-sm text-ink-3">{r.value === null ? "" : r.unit}</span>
+    // the drop-shadow on the wrapper survives the clip-path below it: that is the neon edge
+    <div className="h-full" style={{ filter: `drop-shadow(0 0 7px ${st.color}88)` }}>
+      <div className="h-full p-[1.5px]" style={{ background: st.color, clipPath: SHAPE[cut](C) }}>
+        <div
+          className={`relative flex h-full flex-col px-5 py-4 ${cut === "top-left" ? "pl-14" : ""} ${cut === "top-right" ? "pr-14" : ""}`}
+          style={{
+            clipPath: SHAPE[cut](C - 0.6),
+            background: `color-mix(in srgb, ${st.color} 9%, #0b100c)`,
+            boxShadow: `inset 0 0 38px -12px ${st.color}`,
+          }}
+        >
+          {s.verdict === "alert" && <span className="hud-stripe absolute inset-x-0 top-0 h-1.5" aria-hidden />}
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="title-card text-[30px] leading-none" style={{ color: st.color, textShadow: `0 0 12px ${st.color}99` }}>
+                {core.name}<span className="ml-1.5 text-[20px]">· {core.n}</span>
+              </h3>
+              <div className="sys mt-1 text-[10px] text-ink-2">{s.name} / last 7 days vs 30</div>
+            </div>
+            <div className="text-right" style={{ color: st.color, textShadow: `0 0 14px ${st.color}aa` }}>
+              <div lang="ja" className="text-[30px] font-bold leading-none tracking-[0.08em]">{st.kanji}</div>
+              <div className="sys mt-1 text-[10px]">{st.vote}</div>
+            </div>
+          </div>
+          <dl className="mt-4 grid grid-cols-3 gap-3">
+            {lines.map((r) => (
+              <div key={r.label} className="border-l pl-2" style={{ borderColor: `${st.color}55` }}>
+                <dt className="sys truncate text-[9px] text-ink-2">{r.label}</dt>
+                <dd className="num mt-1 text-[26px] text-ink">
+                  {fmtNum(r.value)}<span className="ml-0.5 text-[12px] text-ink-3">{r.unit === "h" ? "h" : ""}</span>
+                </dd>
+                <dd className="text-[10px] tabular-nums text-ink-3">
+                  {r.delta === undefined || r.delta === null || Math.abs(r.delta) < 0.05 ? " " : `${r.delta > 0 ? "↑" : "↓"}${fmtNum(Math.abs(r.delta))} vs base`}
                 </dd>
               </div>
             ))}
           </dl>
-          <ul className="space-y-0.5 text-[15px] leading-snug text-ink-2">
-            {s.reasons.slice(0, 2).map((r) => <li key={r}>{r}</li>)}
-          </ul>
+          <p className={`mt-auto pt-3 text-[11px] leading-snug text-ink-2 ${cut === "bottom" ? "px-8 text-center" : ""}`}>{s.reasons.slice(0, 2).join(" ")}</p>
         </div>
       </div>
     </div>
   );
 }
 
-function Hub({ nominal, judged }: { nominal: number; judged: number }) {
-  return (
-    <svg viewBox="0 0 160 140" className="h-full w-full" role="img" aria-label={`MAGI consensus ${nominal} of ${judged} nominal`}>
-      <polygon points="40,2 120,2 158,70 120,138 40,138 2,70" fill="#000" stroke="#f2f2f2" strokeWidth="2" />
-      <polygon points="46,12 114,12 147,70 114,128 46,128 13,70" fill="none" stroke="#f2f2f2" strokeOpacity="0.3" strokeWidth="1" strokeDasharray="2 3" />
-      <text x="80" y="52" textAnchor="middle" fill="#ababab" fontSize="22" fontWeight="700" letterSpacing="4" style={{ fontFamily: "var(--font-barlow-cond)" }}>MAGI</text>
-      <text x="80" y="102" textAnchor="middle" fill="#f2f2f2" fontSize="46" fontWeight="900" style={{ fontFamily: "var(--font-doto)", fontVariationSettings: '"ROND" 100, "wght" 900' }}>
-        {judged ? `${nominal}/${judged}` : "—"}
-      </text>
-    </svg>
-  );
-}
+export function Magi({ data, n = 1 }: { data: MagiResult; n?: number }) {
+  const by = Object.fromEntries(data.systems.map((s) => [s.id, s])) as Record<MagiSystem["id"], MagiSystem>;
+  const judged = data.systems.filter((s) => s.verdict !== "nodata");
+  const flagged = judged.filter((s) => s.verdict !== "nominal");
+  // majority vote, as the three cores would cast it
+  const verdict: Verdict = !judged.length ? "nodata"
+    : data.nominal * 2 > judged.length ? "nominal"
+    : flagged.some((s) => s.verdict === "alert") ? "alert" : "watch";
+  const st = STATE[verdict];
+  const tag = "sys mb-2 inline-block border border-sig px-3 py-0.5 text-[18px] tracking-[0.3em] text-sig neon-text";
+  const tagGlow = { boxShadow: "0 0 10px -2px rgb(255 106 61 / 0.6)" };
 
-export function Magi({ data }: { data: MagiResult }) {
-  const [mind, body, bonds] = data.systems;
-  const worst: Verdict = data.systems.some((s) => s.verdict === "alert") ? "alert"
-    : data.systems.some((s) => s.verdict === "watch") ? "watch"
-    : data.judged ? "nominal" : "nodata";
-  const st = STATE[worst];
   return (
-    <section aria-labelledby="magi-title">
-      {/* consensus strip */}
-      <div className="mb-6 flex flex-wrap items-stretch border-2" style={{ borderColor: st.band }}>
-        <h2 id="magi-title" className="sys flex items-center px-3 py-1.5 text-lg" style={{ background: st.band, color: st.text }}>Consensus</h2>
-        {worst === "alert" && <span className="hud-stripe w-10" aria-hidden />}
-        <p className="flex flex-1 items-center px-4 py-1.5 text-[16px] text-ink">{data.summary}</p>
-        <p className="sys flex items-center px-4 text-lg tabular-nums" style={{ color: st.band }}>
-          {data.judged ? `${data.nominal} of ${data.judged} nominal` : "Awaiting data"}
-        </p>
-      </div>
+    <Panel n={n} title="MAGI — tri-core assessment" right="7d vs 30d baseline" bodyClass="p-4">
+      <div className="relative grid gap-4 lg:block lg:h-[560px]">
+        {/* 提訴 / submission, top left */}
+        <div className="sys hidden text-[10px] leading-[1.7] text-ink-2 lg:absolute lg:left-0 lg:top-0 lg:block">
+          <div lang="ja" className={tag} style={tagGlow}>提訴</div>
+          <div>Code: 7D/30D</div>
+          <div>File: MAGI_SYS</div>
+          <div>Cores: {judged.length} / 3 voting</div>
+          <div>Priority: AAA</div>
+        </div>
 
-      <div className="relative grid gap-4 lg:block lg:h-[600px]">
+        {/* 決議 / resolution, top right */}
+        <div className="hidden text-right lg:absolute lg:right-0 lg:top-0 lg:block">
+          <div lang="ja" className={tag} style={tagGlow}>決議</div>
+          <div className="border px-4 py-2 text-center"
+            style={{ borderColor: st.color, color: st.color, background: `${st.color}14`, boxShadow: `0 0 14px -2px ${st.color}99`, textShadow: `0 0 12px ${st.color}aa` }}>
+            <div lang="ja" className="text-[30px] font-bold leading-none tracking-[0.1em]">{st.kanji}</div>
+            <div className="sys mt-1 text-[10px]">{st.vote}</div>
+          </div>
+        </div>
+
+        {/* connectors to the hub */}
         <svg className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-          {[[50, 42, 50, 55], [44, 68, 40, 72], [56, 68, 60, 72]].map(([x1, y1, x2, y2]) => (
-            <line key={`${x1}${y1}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#f2f2f2" strokeOpacity="0.6" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+          {[[50, 41, 50, 51.5], [43, 59, 38.5, 63.5], [57, 59, 61.5, 63.5]].map(([x1, y1, x2, y2]) => (
+            <line key={`${x1}${y1}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ff6a3d" strokeOpacity="0.8" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
           ))}
         </svg>
-        <div className="lg:absolute lg:left-[26%] lg:top-0 lg:h-[252px] lg:w-[48%]"><Unit s={body} cut="bottom" /></div>
-        <div className="hidden lg:absolute lg:left-1/2 lg:top-[330px] lg:block lg:h-[124px] lg:w-[142px] lg:-translate-x-1/2"><Hub nominal={data.nominal} judged={data.judged} /></div>
-        <div className="lg:absolute lg:bottom-0 lg:left-0 lg:h-[258px] lg:w-[40%]"><Unit s={mind} cut="top-right" /></div>
-        <div className="lg:absolute lg:bottom-0 lg:right-0 lg:h-[258px] lg:w-[40%]"><Unit s={bonds} cut="top-left" /></div>
+
+        <div className="lg:absolute lg:left-[25%] lg:top-0 lg:h-[230px] lg:w-[50%]"><Core s={by.bonds} cut="bottom" /></div>
+
+        <div className="hidden lg:absolute lg:left-1/2 lg:top-[292px] lg:block lg:-translate-x-1/2 lg:text-center">
+          <div className="title-card text-[46px] leading-none tracking-[0.12em] text-sig neon-text">MAGI</div>
+          <div className="sys mt-1 text-[10px] text-ink-2">{judged.length ? `${data.nominal} / ${judged.length} nominal` : "Awaiting data"}</div>
+        </div>
+
+        <div className="lg:absolute lg:bottom-0 lg:left-0 lg:h-[230px] lg:w-[40%]"><Core s={by.body} cut="top-right" /></div>
+        <div className="lg:absolute lg:bottom-0 lg:right-0 lg:h-[230px] lg:w-[40%]"><Core s={by.mind} cut="top-left" /></div>
       </div>
-    </section>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 border px-4 py-2" role="status"
+        style={{ borderColor: st.color, color: st.color, background: `${st.color}12`, boxShadow: `0 0 12px -3px ${st.color}aa` }}>
+        <span className="disp text-[19px] uppercase" style={{ textShadow: `0 0 10px ${st.color}99` }}>Consensus: {st.word}</span>
+        <span className="sys ml-auto text-[10px]">
+          {judged.length ? `${data.nominal} / ${judged.length} cores nominal` : "Awaiting data"}
+          {flagged.length > 0 && <> • {flagged.map((s) => `${CORE[s.id].name} (${s.name})`).join(" + ")} require{flagged.length === 1 ? "s" : ""} attention</>}
+        </span>
+      </div>
+    </Panel>
   );
 }

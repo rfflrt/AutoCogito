@@ -40,7 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# AutoCogto: personal data never leaves this machine
+# AutoCogito: personal data never leaves this machine
 /data/
 *.db
 *.db-journal
