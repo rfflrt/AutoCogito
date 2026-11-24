@@ -64,7 +64,7 @@ mood:8 energy:6 sleep:7.5h steps:9200 spent:12,50 workout:run [x]meditate [ ]rea
 Anywhere in the text. A common habit is a last "data line" for the numbers, but nothing requires it. The editor's sliders, number fields and habit buttons simply add or update tokens in your text for you.
 
 ### Editor helpers
-- Tokens are coloured as you type: people orange, places violet, tags yellow, metrics green, habits blue.
+- Tokens are coloured as you type: people red, places blue, tags amber, metrics green, habits violet.
 - Typing `@`, `!` or `#` suggests names you've used before. Use ↑ ↓, then Enter or Tab, to insert one.
 - `Ctrl+S` saves. `Ctrl+K` opens the command palette from any page.
 - Unsaved new entries are kept as a draft in your browser until you save.

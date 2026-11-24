@@ -15,8 +15,8 @@ export default async function GraphPage() {
         <Panel title={`${data.nodes.length} nodes · ${data.links.length} links`} kicker="NET" bodyClass="p-0">
           <NetworkGraph data={data} />
           <div className="flex gap-4 border-t border-line px-4 py-2 font-mono text-[11px] text-ink-2">
-            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#e0650f]" /> person</span>
-            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#c650d9]" /> place</span>
+            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#3b74e8]" /> person</span>
+            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#e03a4a]" /> place</span>
             <span className="text-ink-3">node size = mentions · line width = times together</span>
           </div>
         </Panel>

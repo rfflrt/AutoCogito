@@ -29,7 +29,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
               <option value="oldest">longest unseen</option>
               <option value="name">name</option>
             </select>
-            <button className="hud-btn">Go</button>
+            <button className="hud-btn hud-btn-blue">Go</button>
           </form>
         }
       />

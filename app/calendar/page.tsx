@@ -52,7 +52,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   className={`relative flex aspect-square flex-col items-center justify-center rounded-none border font-mono text-sm transition-colors ${
                     isSel ? "border-neon text-ink" : "border-line text-ink-2 hover:border-line-strong"
                   } ${date > t ? "opacity-40" : ""}`}
-                  style={v ? { background: v.mood !== null ? `${div((v.mood - 1) / 9)}33` : "rgba(255,122,26,0.08)" } : undefined}
+                  style={v ? { background: v.mood !== null ? `${div((v.mood - 1) / 9)}33` : "rgba(77,141,255,0.12)" } : undefined}
                   title={v ? `${v.n} entr${v.n === 1 ? "y" : "ies"}${v.mood !== null ? ` · mood ${v.mood.toFixed(1)}` : ""}` : "no entry"}
                 >
                   <span className={isToday ? "text-neon" : ""}>{i + 1}</span>

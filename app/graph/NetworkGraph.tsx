@@ -10,7 +10,7 @@ const ForceGraph2D = dynamic(() => import("./GraphInner"), { ssr: false });
 interface GNode { id: string; name: string; kind: "person" | "place"; n: number; key: string; x?: number; y?: number }
 interface GLink { source: string | GNode; target: string | GNode; n: number }
 
-const COLORS = { person: "#e0650f", place: "#c650d9" };
+const COLORS = { person: "#3b74e8", place: "#e03a4a" };
 
 export function NetworkGraph({ data }: { data: { nodes: GNode[]; links: GLink[] } }) {
   const router = useRouter();
@@ -51,7 +51,7 @@ export function NetworkGraph({ data }: { data: { nodes: GNode[]; links: GLink[] 
         linkColor={(l: GLink) => {
           const s = typeof l.source === "string" ? l.source : l.source.id;
           const t = typeof l.target === "string" ? l.target : l.target.id;
-          return hover && (s === hover || t === hover) ? "rgba(255,122,26,0.7)" : "rgba(159,179,200,0.14)";
+          return hover && (s === hover || t === hover) ? "rgba(255,45,69,0.8)" : "rgba(159,179,200,0.14)";
         }}
         onNodeHover={(n: GNode | null) => setHover(n?.id ?? null)}
         onNodeClick={(n: GNode) => router.push(`/${n.kind === "person" ? "people" : "places"}/${encodeURIComponent(n.key)}`)}
@@ -73,7 +73,7 @@ export function NetworkGraph({ data }: { data: { nodes: GNode[]; links: GLink[] 
             ctx.font = `${fs}px "Barlow Condensed", ui-sans-serif, sans-serif`;
             ctx.textAlign = "center";
             ctx.textBaseline = "top";
-            ctx.fillStyle = "#ece8df";
+            ctx.fillStyle = "#e8eeff";
             ctx.fillText(node.name, node.x!, node.y! + r + 2);
           }
           ctx.globalAlpha = 1;

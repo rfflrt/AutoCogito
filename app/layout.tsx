@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Barlow, Barlow_Condensed, JetBrains_Mono, Shippori_Mincho_B1 } from "next/font/google";
 import "./globals.css";
-import { Header } from "@/components/hud/Header";
+import { Sidebar } from "@/components/hud/Sidebar";
+import { TopBar } from "@/components/hud/TopBar";
 import { CommandPalette } from "@/components/hud/CommandPalette";
 
 const serif = Shippori_Mincho_B1({ variable: "--font-serif", subsets: ["latin"], weight: ["800"] });
@@ -18,8 +19,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className={`${serif.variable} ${barlow.variable} ${barlowCond.variable} ${jbm.variable} antialiased`}>
-        <Header />
-        <main className="hud-boot mx-auto w-full max-w-[1400px] px-4 pb-16 pt-8 md:px-8">{children}</main>
+        <div className="relative z-10 flex min-h-screen">
+          <Sidebar />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TopBar />
+            <main className="hud-boot mx-auto w-full max-w-[1400px] flex-1 px-4 pb-16 pt-6 md:px-8">{children}</main>
+          </div>
+        </div>
         <CommandPalette />
       </body>
     </html>

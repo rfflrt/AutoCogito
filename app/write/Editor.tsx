@@ -334,7 +334,7 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
               }}
             >
               <input value={newHabit} onChange={(e) => setNewHabit(e.target.value)} placeholder="new habit" className="hud-input !py-1" />
-              <button className="hud-btn !px-2" aria-label="Add habit"><Plus size={14} /></button>
+              <button className="hud-btn hud-btn-blue !px-2" aria-label="Add habit"><Plus size={14} /></button>
             </form>
           </Panel>
 

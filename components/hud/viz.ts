@@ -1,9 +1,9 @@
-/** Shared chart colors (validated categorical palette on #0a0a0a; orange leads). */
-export const VIZ = ["#e0650f", "#c650d9", "#3aa04a", "#5b6ff0", "#0aa2c0"];
-export const SURFACE = "#0a0a0a";
-export const GRID = "rgba(255,255,255,0.07)";
-export const AXIS = "#6f6a62";
-export const INK2 = "#a8a39a";
+/** Shared chart colors (validated categorical palette on #0a0f1e; blue then red lead). */
+export const VIZ = ["#3b74e8", "#e03a4a", "#0aa2c0", "#b04fd6", "#2ea36a"];
+export const SURFACE = "#0a0f1e";
+export const GRID = "rgba(90,140,255,0.12)";
+export const AXIS = "#5d6b8f";
+export const INK2 = "#9cabcc";
 
 function hexToRgb(h: string): [number, number, number] {
   const n = parseInt(h.slice(1), 16);
@@ -17,15 +17,15 @@ export function mix(a: string, b: string, t: number): string {
 }
 
 /** Sequential: one hue, dim -> bright on the dark surface. */
-export function seq(t: number, hue = "#ff7a1a"): string {
-  return mix("#2a1608", hue, Math.max(0, Math.min(1, t)));
+export function seq(t: number, hue = "#4d8dff"): string {
+  return mix("#0f1c3d", hue, Math.max(0, Math.min(1, t)));
 }
 
-/** Diverging: purple (low) — neutral gray — orange (high). */
+/** Diverging: red (low) — neutral slate — blue (high). */
 export function div(t: number): string {
-  const mid = "#3a3835";
-  if (t < 0.5) return mix("#8b5cf6", mid, t / 0.5);
-  return mix(mid, "#ff7a1a", (t - 0.5) / 0.5);
+  const mid = "#3a4058";
+  if (t < 0.5) return mix("#ff2d45", mid, t / 0.5);
+  return mix(mid, "#4d8dff", (t - 0.5) / 0.5);
 }
 
 /** Map a metric value to [0,1] using its definition range or observed range. */
