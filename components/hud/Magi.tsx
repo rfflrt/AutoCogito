@@ -3,7 +3,7 @@ import { fmtNum } from "./viz";
 import { Panel } from "./Panel";
 import { MagiLinks } from "./MagiLinks";
 
-/** Verdicts as the MAGI would stamp them. */
+/** Verdicts as the SCHISM would stamp them. */
 const STATE: Record<Verdict, { color: string; word: string; kanji: string; vote: string }> = {
   nominal: { color: "#c5e09b", word: "Nominal", kanji: "承認", vote: "Approve" },
   watch: { color: "#f0c050", word: "Watch", kanji: "保留", vote: "Hold" },
@@ -11,11 +11,11 @@ const STATE: Record<Verdict, { color: string; word: string; kanji: string; vote:
   nodata: { color: "#5f6a60", word: "No vote", kanji: "待機", vote: "Standby" },
 };
 
-/** Each life system runs on one of the three cores, like the original trio. */
+/** Each life system runs on one of the three cores, each named for a philosopher. */
 const CORE: Record<MagiSystem["id"], { name: string; n: number }> = {
-  mind: { name: "MELCHIOR", n: 1 },
-  bonds: { name: "BALTHASAR", n: 2 },
-  body: { name: "CASPER", n: 3 },
+  mind: { name: "LAND", n: 1 },
+  bonds: { name: "FISHER", n: 2 },
+  body: { name: "HARAWAY", n: 3 },
 };
 
 type Cut = "bottom" | "top-right" | "top-left";
@@ -88,13 +88,13 @@ export function Magi({ data, n = 1 }: { data: MagiResult; n?: number }) {
   const tagGlow = { boxShadow: "0 0 10px -2px rgb(255 106 61 / 0.6)" };
 
   return (
-    <Panel n={n} title="MAGI — tri-core assessment" right="7d vs 30d baseline" bodyClass="p-4">
+    <Panel n={n} title="SCHISM — tri-core assessment" right="7d vs 30d baseline" bodyClass="p-4">
       <div className="relative grid gap-4 lg:block lg:h-[560px]">
         {/* 提訴 / submission, top left */}
         <div className="sys hidden text-[10px] leading-[1.7] text-ink-2 lg:absolute lg:left-0 lg:top-0 lg:block">
           <div lang="ja" className={tag} style={tagGlow}>提訴</div>
           <div>Code: 7D/30D</div>
-          <div>File: MAGI_SYS</div>
+          <div>File: SCHISM_SYS</div>
           <div>Cores: {judged.length} / 3 voting</div>
           <div>Priority: AAA</div>
         </div>
@@ -113,7 +113,7 @@ export function Magi({ data, n = 1 }: { data: MagiResult; n?: number }) {
         <div className="lg:absolute lg:left-[25%] lg:top-0 lg:h-[230px] lg:w-[50%]"><Core s={by.bonds} cut="bottom" /></div>
 
         <div className="hidden lg:absolute lg:left-1/2 lg:top-[280px] lg:block lg:-translate-x-1/2 lg:text-center">
-          <div className="title-card text-[46px] leading-none tracking-[0.12em] text-sig neon-text">MAGI</div>
+          <div className="title-card text-[46px] leading-none tracking-[0.12em] text-sig neon-text">SCHISM</div>
           <div className="sys mt-1 text-[10px] text-ink-2">{judged.length ? `${data.nominal} / ${judged.length} nominal` : "Awaiting data"}</div>
         </div>
 

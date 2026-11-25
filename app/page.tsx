@@ -23,7 +23,7 @@ export default async function Dashboard() {
   if (tot.entries === 0) {
     return (
       <>
-        <PageHeader crumb="Overview / Daily telemetry" title="Standing by" sub="Your diary is empty. Log your first day and the MAGI will start judging it." />
+        <PageHeader crumb="Overview / Daily telemetry" title="Standing by" sub="Your diary is empty. Log your first day and the SCHISM will start judging it." />
         <Panel n={1} title="First entry">
           <Empty href="/write" cta="Write first entry">
             Write naturally and tag as you go: <span className="text-tok-person">@Ana</span>,{" "}

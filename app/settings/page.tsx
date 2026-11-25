@@ -31,7 +31,7 @@ export default async function SettingsPage() {
           <MetricEditor defs={defs} />
         </Panel>
 
-        <Panel n={2} title="MAGI parameters">
+        <Panel n={2} title="SCHISM parameters">
           <div className="sys text-[9px] text-ink-2">Assessment window</div>
           <div className="disp mt-1 text-[26px] uppercase text-data">Last 7 days</div>
           <div className="sys mt-4 text-[9px] text-ink-2">Baseline window</div>

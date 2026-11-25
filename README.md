@@ -101,7 +101,7 @@ Shortcuts are ignored while you type in a field.
 
 ## Pages
 
-- **Dashboard**: today's date, log streak and time left to log today; the MAGI tri-core assessment (Mind, Body, Bonds each vote approve, hold or reject on the last 7 days against your 30-day baseline); a sync monitor of mood, energy, sleep and stress; today's entries; habit compliance; a memory from the archive.
+- **Dashboard**: today's date, log streak and time left to log today; the SCHISM tri-core assessment (Mind, Body, Bonds each vote approve, hold or reject on the last 7 days against your 30-day baseline); a sync monitor of mood, energy, sleep and stress; today's entries; habit compliance; a memory from the archive.
 - **Write**: the editor, with detected entities, ratings, numbers and habit check beside it.
 - **Timeline / Calendar**: entries by month (filterable by person, place, topic, collection and dates), or the calendar: a mood-tinted month grid, or a week view with each day's mood, metrics, habits and entries side by side plus a week summary.
 - **Collections**: named groups of entries for trips, projects or seasons. A collection holds hand-picked entries and, optionally, every entry in a date range; its page shows mood across it, who and where, topics and the entries.
@@ -111,7 +111,7 @@ Shortcuts are ignored while you type in a field.
 - **Insights**: sleep vs next-day mood, yesterday-to-today effects, habits, people, places, topics and weekdays versus mood, a correlation matrix, mood distribution, social battery, 30-day momentum, best and worst days with what they share, habit × weekday, writing and streaks, and a ranked log of every pattern found. These are associations, not causes.
 - **Graph**: the network of people, places and topics that share paragraphs.
 - **Year review**: days logged, a 365-day mood matrix, mood by month, highlights, top people, places and topics, habits kept.
-- **Settings**: metric definitions and targets, MAGI rules, import, export, backups.
+- **Settings**: metric definitions and targets, SCHISM rules, import, export, backups.
 
 ## Privacy and safety
 
