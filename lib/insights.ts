@@ -95,7 +95,7 @@ export function computeInsights(): Insight[] {
 
     // people & places
     for (const [kind, sql] of [
-      ["person", `SELECT p.name, e.date FROM entry_people x JOIN people p ON p.id=x.person_id JOIN entries e ON e.id=x.entry_id`],
+      ["person", `SELECT p.name, e.date FROM entry_people x JOIN people p ON p.id=x.person_id JOIN entries e ON e.id=x.entry_id WHERE x.seen=1`],
       ["place", `SELECT p.name, e.date FROM entry_places x JOIN places p ON p.id=x.place_id JOIN entries e ON e.id=x.entry_id`],
     ] as const) {
       const rows = db().prepare(sql).all() as { name: string; date: string }[];
@@ -206,7 +206,7 @@ export function insightPanels(days = 90) {
   const MIN_SHARED = 5;
   const social: { label: string; kind: "person" | "place"; key: string; diff: number; n: number }[] = [];
   for (const [kind, sql] of [
-    ["person", `SELECT p.key, p.name, e.date FROM entry_people x JOIN people p ON p.id=x.person_id JOIN entries e ON e.id=x.entry_id WHERE e.date >= ?`],
+    ["person", `SELECT p.key, p.name, e.date FROM entry_people x JOIN people p ON p.id=x.person_id JOIN entries e ON e.id=x.entry_id WHERE e.date >= ? AND x.seen=1`],
     ["place", `SELECT p.key, p.name, e.date FROM entry_places x JOIN places p ON p.id=x.place_id JOIN entries e ON e.id=x.entry_id WHERE e.date >= ?`],
   ] as const) {
     const rows = db().prepare(sql).all(from) as { key: string; name: string; date: string }[];
@@ -265,8 +265,8 @@ export function insightExtras(days = 90) {
     return { name, diff: on.length ? avg(on) - base : 0, n: on.length };
   }).filter((t) => t.n >= 5).sort((a, b) => b.diff - a.diff);
 
-  // social battery: mood by number of people mentioned that day
-  const peopleByDay = db().prepare(`SELECT e.date, count(DISTINCT ep.person_id) n FROM entries e LEFT JOIN entry_people ep ON ep.entry_id=e.id
+  // social battery: mood by number of people you were with that day (~mentions don't count)
+  const peopleByDay = db().prepare(`SELECT e.date, count(DISTINCT ep.person_id) n FROM entries e LEFT JOIN entry_people ep ON ep.entry_id=e.id AND ep.seen=1
     WHERE e.date >= ? GROUP BY e.date`).all(from) as { date: string; n: number }[];
   const social = ["0", "1", "2", "3+"].map((label, i) => {
     const xs = peopleByDay.filter((r) => (i === 3 ? r.n >= 3 : r.n === i) && mood.has(r.date)).map((r) => mood.get(r.date)!);
@@ -292,7 +292,7 @@ export function insightExtras(days = 90) {
   const ranked = [...mood].sort((a, b) => b[1] - a[1]);
   const best = ranked.slice(0, 5), worst = ranked.slice(-5).reverse();
   const entitiesOn = db().prepare(`
-    SELECT 'person' kind, p.name label FROM entries e JOIN entry_people x ON x.entry_id=e.id JOIN people p ON p.id=x.person_id WHERE e.date=?
+    SELECT 'person' kind, p.name label FROM entries e JOIN entry_people x ON x.entry_id=e.id AND x.seen=1 JOIN people p ON p.id=x.person_id WHERE e.date=?
     UNION SELECT 'place', p.name FROM entries e JOIN entry_places x ON x.entry_id=e.id JOIN places p ON p.id=x.place_id WHERE e.date=?
     UNION SELECT 'tag', t.name FROM entries e JOIN entry_tags x ON x.entry_id=e.id JOIN tags t ON t.id=x.tag_id WHERE e.date=?`);
   const threads = (dates: string[]) => {

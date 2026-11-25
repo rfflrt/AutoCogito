@@ -64,8 +64,28 @@ describe("migration", () => {
     migrate(d);
     const after = (d.prepare("SELECT count(*) n FROM entry_mentions").get() as { n: number }).n;
     expect(after).toBe(before);
-    expect(d.pragma("user_version", { simple: true })).toBe(2);
+    expect(d.pragma("user_version", { simple: true })).toBe(3);
     expect(repo.personDetail("ana")!.withPeople.map((p) => p.key)).toEqual(["rui"]);
+  });
+});
+
+describe("seen vs mentioned", () => {
+  it("counts ~Name as a link but not as time spent together", () => {
+    repo.saveEntry({ date: "2026-02-10", body: "Dinner with @Zoe. We talked about ~Max a lot.\n\nmood:9" });
+    repo.saveEntry({ date: "2026-02-15", body: "~Zoe texted. @Max came over.\n\nmood:3" });
+    const zoe = repo.personDetail("zoe")!;
+    expect([zoe.n, zoe.seen, zoe.last]).toEqual([2, 1, "2026-02-10"]);
+    expect(zoe.mood.v).toBe(9); // only the day you were with her
+    expect(zoe.withPeople.map((p) => p.key)).toEqual(["max"]); // co-mention still links them
+    const { entries } = repo.listEntries({ person: "zoe" });
+    expect(entries).toHaveLength(2);
+    expect(entries.find((e) => e.date === "2026-02-15")!.people.find((p) => p.key === "zoe")!.seen).toBe(false);
+  });
+
+  it("keeps the ~ when renaming", () => {
+    const id = repo.saveEntry({ date: "2026-02-20", body: "Saw @Zed, heard about ~zed's sister." });
+    repo.renameEntity("person", "zed", "Zedd");
+    expect(repo.getEntry(id)!.body).toBe("Saw @Zedd, heard about ~Zedd's sister.");
   });
 });
 

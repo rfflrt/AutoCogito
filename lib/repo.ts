@@ -9,7 +9,7 @@ export interface Entry {
   created_at: string;
   updated_at: string;
   snippet?: string;
-  people: { key: string; name: string }[];
+  people: { key: string; name: string; seen: boolean }[];
   places: { key: string; name: string }[];
   tags: string[];
 }
@@ -51,7 +51,7 @@ export function saveEntry(input: { id?: number; date: string; body: string }): n
     }
     for (const person of p.people) {
       d.prepare("INSERT OR IGNORE INTO people (key, name) VALUES (?, ?)").run(person.key, person.name);
-      d.prepare("INSERT OR IGNORE INTO entry_people (entry_id, person_id) SELECT ?, id FROM people WHERE key=?").run(id, person.key);
+      d.prepare("INSERT OR IGNORE INTO entry_people (entry_id, person_id, seen) SELECT ?, id, ? FROM people WHERE key=?").run(id, person.seen ? 1 : 0, person.key);
     }
     for (const place of p.places) {
       d.prepare("INSERT OR IGNORE INTO places (key, name) VALUES (?, ?)").run(place.key, place.name);
@@ -130,12 +130,12 @@ function hydrate(rows: Omit<Entry, "people" | "places" | "tags">[]): Entry[] {
   const d = db();
   const ids = rows.map((r) => r.id);
   const ph = ids.map(() => "?").join(",");
-  const people = d.prepare(`SELECT ep.entry_id, p.key, p.name FROM entry_people ep JOIN people p ON p.id=ep.person_id WHERE ep.entry_id IN (${ph})`).all(...ids) as { entry_id: number; key: string; name: string }[];
+  const people = d.prepare(`SELECT ep.entry_id, p.key, p.name, ep.seen FROM entry_people ep JOIN people p ON p.id=ep.person_id WHERE ep.entry_id IN (${ph})`).all(...ids) as { entry_id: number; key: string; name: string; seen: number }[];
   const places = d.prepare(`SELECT ep.entry_id, p.key, p.name FROM entry_places ep JOIN places p ON p.id=ep.place_id WHERE ep.entry_id IN (${ph})`).all(...ids) as { entry_id: number; key: string; name: string }[];
   const tags = d.prepare(`SELECT et.entry_id, t.name FROM entry_tags et JOIN tags t ON t.id=et.tag_id WHERE et.entry_id IN (${ph})`).all(...ids) as { entry_id: number; name: string }[];
   return rows.map((r) => ({
     ...r,
-    people: people.filter((x) => x.entry_id === r.id).map(({ key, name }) => ({ key, name })),
+    people: people.filter((x) => x.entry_id === r.id).map(({ key, name, seen }) => ({ key, name, seen: !!seen })),
     places: places.filter((x) => x.entry_id === r.id).map(({ key, name }) => ({ key, name })),
     tags: tags.filter((x) => x.entry_id === r.id).map((x) => x.name),
   }));
@@ -223,13 +223,17 @@ const getPersonRow = (key: string) => db().prepare("SELECT * FROM people WHERE k
 const getPlaceRow = (key: string) => db().prepare("SELECT * FROM places WHERE key=?").get(key) as PlaceRow | undefined;
 
 export interface PersonSummary { key: string; name: string; notes: string; n: number; first: string | null; last: string | null }
+/** n = entries that cite them at all; seen = entries where you were with them (@Name);
+ *  firstSeen/last = first and last day you were with them (~Name mentions don't count) */
+export interface PersonListing extends PersonSummary { seen: number; firstSeen: string | null }
 export interface PlaceSummary extends PersonSummary { lat: number | null; lng: number | null }
 
-export function listPeople(): PersonSummary[] {
+export function listPeople(): PersonListing[] {
   return db().prepare(`
-    SELECT p.key, p.name, p.notes, count(e.id) n, min(e.date) first, max(e.date) last
+    SELECT p.key, p.name, p.notes, count(e.id) n, coalesce(sum(ep.seen), 0) seen, min(e.date) first,
+      min(CASE WHEN ep.seen=1 THEN e.date END) firstSeen, max(CASE WHEN ep.seen=1 THEN e.date END) last
     FROM people p LEFT JOIN entry_people ep ON ep.person_id=p.id LEFT JOIN entries e ON e.id=ep.entry_id
-    GROUP BY p.id ORDER BY n DESC, p.name`).all() as PersonSummary[];
+    GROUP BY p.id ORDER BY n DESC, p.name`).all() as PersonListing[];
 }
 
 export function listPlaces(): PlaceSummary[] {
@@ -244,9 +248,10 @@ export function listTags(): { name: string; n: number }[] {
 }
 
 function moodWith(table: "entry_people" | "entry_places", col: string, id: number) {
+  const onlySeen = table === "entry_people" ? " AND x.seen=1" : "";
   return db().prepare(`
     SELECT avg(mv.value) v, count(*) n FROM metric_values mv
-    WHERE mv.key='mood' AND mv.date IN (SELECT e.date FROM entries e JOIN ${table} x ON x.entry_id=e.id WHERE x.${col}=?)`).get(id) as { v: number | null; n: number };
+    WHERE mv.key='mood' AND mv.date IN (SELECT e.date FROM entries e JOIN ${table} x ON x.entry_id=e.id WHERE x.${col}=?${onlySeen})`).get(id) as { v: number | null; n: number };
 }
 
 export function overallMood(): number | null {
@@ -407,7 +412,7 @@ export function randomMemory(): Entry | null {
 
 export function topPeopleSince(from: string, limit = 6) {
   return db().prepare(`SELECT p.key, p.name, count(*) n FROM entry_people ep JOIN people p ON p.id=ep.person_id JOIN entries e ON e.id=ep.entry_id
-    WHERE e.date>=? GROUP BY p.id ORDER BY n DESC LIMIT ?`).all(from, limit) as { key: string; name: string; n: number }[];
+    WHERE e.date>=? AND ep.seen=1 GROUP BY p.id ORDER BY n DESC LIMIT ?`).all(from, limit) as { key: string; name: string; n: number }[];
 }
 
 export function topPlacesSince(from: string, limit = 6) {
@@ -419,9 +424,9 @@ export function topPlacesSince(from: string, limit = 6) {
 export function peopleReminders(limit = 5) {
   const t = today();
   return listPeople()
-    .filter((p) => p.n >= 3 && p.first && p.last)
+    .filter((p) => p.seen >= 3 && p.firstSeen && p.last)
     .map((p) => {
-      const avgGap = daysBetween(p.first!, p.last!) / (p.n - 1);
+      const avgGap = daysBetween(p.firstSeen!, p.last!) / (p.seen - 1);
       const since = daysBetween(p.last!, t);
       return { ...p, since, avgGap: Math.round(avgGap) };
     })
@@ -477,12 +482,12 @@ export function yearReview(year: number) {
       coalesce(sum(length(body) - length(replace(body, ' ', '')) + 1),0) words FROM entries WHERE date BETWEEN ? AND ?`)
     .get(from, to) as { entries: number; days: number; words: number };
   const topPeople = d.prepare(`SELECT p.key, p.name, count(*) n FROM entry_people ep JOIN people p ON p.id=ep.person_id JOIN entries e ON e.id=ep.entry_id
-    WHERE e.date BETWEEN ? AND ? GROUP BY p.id ORDER BY n DESC LIMIT 5`).all(from, to) as { key: string; name: string; n: number }[];
+    WHERE e.date BETWEEN ? AND ? AND ep.seen=1 GROUP BY p.id ORDER BY n DESC LIMIT 5`).all(from, to) as { key: string; name: string; n: number }[];
   const topPlaces = d.prepare(`SELECT p.key, p.name, count(*) n FROM entry_places ep JOIN places p ON p.id=ep.place_id JOIN entries e ON e.id=ep.entry_id
     WHERE e.date BETWEEN ? AND ? GROUP BY p.id ORDER BY n DESC LIMIT 5`).all(from, to) as { key: string; name: string; n: number }[];
   const topTags = d.prepare(`SELECT t.name, count(*) n FROM entry_tags et JOIN tags t ON t.id=et.tag_id JOIN entries e ON e.id=et.entry_id
     WHERE e.date BETWEEN ? AND ? GROUP BY t.id ORDER BY n DESC LIMIT 8`).all(from, to) as { name: string; n: number }[];
-  const newPeople = (d.prepare(`SELECT count(*) n FROM (SELECT ep.person_id, min(e.date) f FROM entry_people ep JOIN entries e ON e.id=ep.entry_id GROUP BY ep.person_id) WHERE f BETWEEN ? AND ?`).get(from, to) as { n: number }).n;
+  const newPeople = (d.prepare(`SELECT count(*) n FROM (SELECT ep.person_id, min(e.date) f FROM entry_people ep JOIN entries e ON e.id=ep.entry_id WHERE ep.seen=1 GROUP BY ep.person_id) WHERE f BETWEEN ? AND ?`).get(from, to) as { n: number }).n;
   const months = d.prepare(`SELECT substr(date,6,2) m, avg(value) mood, count(*) n FROM metric_values WHERE key='mood' AND date BETWEEN ? AND ? GROUP BY m ORDER BY m`).all(from, to) as { m: string; mood: number; n: number }[];
   const weekdays = d.prepare(`SELECT cast(strftime('%w', date) as int) w, avg(value) mood FROM metric_values WHERE key='mood' AND date BETWEEN ? AND ? GROUP BY w`).all(from, to) as { w: number; mood: number }[];
   const sums = d.prepare(`SELECT key, sum(value) total, avg(value) avg, count(*) n FROM metric_values WHERE value IS NOT NULL AND date BETWEEN ? AND ? GROUP BY key`).all(from, to) as { key: string; total: number; avg: number; n: number }[];
@@ -573,16 +578,16 @@ export function monthStats(): Map<string, { entries: number; days: number }> {
 export function peopleSignals(from: string) {
   const d = db();
   const dates = d.prepare(`SELECT p.key, e.date FROM entry_people ep JOIN people p ON p.id=ep.person_id JOIN entries e ON e.id=ep.entry_id
-    WHERE e.date >= ?`).all(from) as { key: string; date: string }[];
+    WHERE e.date >= ? AND ep.seen=1`).all(from) as { key: string; date: string }[];
   const moods = d.prepare(`SELECT p.key, avg(m.v) mood FROM people p
-    JOIN (SELECT DISTINCT ep.person_id, e.date FROM entry_people ep JOIN entries e ON e.id=ep.entry_id) x ON x.person_id=p.id
+    JOIN (SELECT DISTINCT ep.person_id, e.date FROM entry_people ep JOIN entries e ON e.id=ep.entry_id WHERE ep.seen=1) x ON x.person_id=p.id
     JOIN (SELECT date, avg(value) v FROM metric_values WHERE key='mood' GROUP BY date) m ON m.date=x.date
     GROUP BY p.id`).all() as { key: string; mood: number }[];
   const social = d.prepare(`SELECT
       (SELECT avg(v) FROM (SELECT date, avg(value) v FROM metric_values WHERE key='mood' GROUP BY date) m
-        WHERE m.date IN (SELECT e.date FROM entries e JOIN entry_people ep ON ep.entry_id=e.id)) withPeople,
+        WHERE m.date IN (SELECT e.date FROM entries e JOIN entry_people ep ON ep.entry_id=e.id WHERE ep.seen=1)) withPeople,
       (SELECT avg(v) FROM (SELECT date, avg(value) v FROM metric_values WHERE key='mood' GROUP BY date) m
-        WHERE m.date NOT IN (SELECT e.date FROM entries e JOIN entry_people ep ON ep.entry_id=e.id)) alone`).get() as { withPeople: number | null; alone: number | null };
+        WHERE m.date NOT IN (SELECT e.date FROM entries e JOIN entry_people ep ON ep.entry_id=e.id WHERE ep.seen=1)) alone`).get() as { withPeople: number | null; alone: number | null };
   return { dates, mood: new Map(moods.map((m) => [m.key, m.mood])), social };
 }
 
@@ -636,7 +641,7 @@ export function renameEntity(kind: EntityKind, fromKey: string, newName: string)
     for (const e of rows) {
       let body = e.body;
       for (const t of tokenize(body).filter((t) => t.type === kind && t.key === fromKey).reverse()) {
-        body = body.slice(0, t.start) + sigil + slug + body.slice(t.end);
+        body = body.slice(0, t.start) + t.raw[0] + slug + body.slice(t.end); // keeps @ vs ~
       }
       saveEntry({ id: e.id, date: e.date, body });
     }

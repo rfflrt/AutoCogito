@@ -8,8 +8,8 @@ describe("parse", () => {
         "mood:8 energy:6 sleep:7.5h steps:9200 spent:12,50€ workout:run [x]meditate [ ]read",
     );
     expect(p.people).toEqual([
-      { key: "ana", name: "Ana" },
-      { key: "joão-silva", name: "João Silva" },
+      { key: "ana", name: "Ana", seen: true },
+      { key: "joão-silva", name: "João Silva", seen: true },
     ]);
     expect(p.places).toEqual([{ key: "lisbon-cafe", name: "Lisbon Cafe" }]);
     expect(p.tags).toEqual(["work", "coffee"]);
@@ -37,8 +37,25 @@ describe("parse", () => {
 
   it("dedupes case-insensitively and strips trailing punctuation", () => {
     const p = parse("@Ana met @ana. Then @Ana- left, mood:3 mood:9.");
-    expect(p.people).toEqual([{ key: "ana", name: "Ana" }]);
+    expect(p.people).toEqual([{ key: "ana", name: "Ana", seen: true }]);
     expect(p.metrics).toEqual([{ key: "mood", value: 9, text: null }]);
+  });
+
+  it("tells people you saw (@) from people you only mentioned (~)", () => {
+    const p = parse("Lunch with @Ana. She said ~Pedro-Costa is moving.\n\nLater ~ana called.");
+    expect(p.people).toEqual([
+      { key: "ana", name: "Ana", seen: true },
+      { key: "pedro-costa", name: "Pedro Costa", seen: false },
+    ]);
+    expect(p.mentions.filter((m) => m.kind === "person")).toEqual([
+      { kind: "person", key: "ana", para: 0 },
+      { kind: "person", key: "pedro-costa", para: 0 },
+      { kind: "person", key: "ana", para: 1 },
+    ]);
+  });
+
+  it("leaves approximate numbers like ~30 alone", () => {
+    expect(parse("ran ~30 min, ~5km, a~b").people).toEqual([]);
   });
 
   it("does not treat mood:8abc as a metric", () => {

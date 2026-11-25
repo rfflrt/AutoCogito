@@ -26,7 +26,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
     series.set(r.key, arr);
   }
   const seenWeek = new Set(sig.dates.filter((r) => r.date > addDays(t, -7)).map((r) => r.key)).size;
-  const top = [...everyone].sort((a, b) => b.n - a.n)[0];
+  const top = [...everyone].sort((a, b) => b.seen - a.seen)[0];
   const socialDelta = sig.social.withPeople !== null && sig.social.alone !== null ? sig.social.withPeople - sig.social.alone : null;
   const shown = all ? people : people.slice(0, SHOWN);
   const slug = (n: string) => n.replace(/\s+/g, "-").toLowerCase();

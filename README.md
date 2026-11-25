@@ -24,13 +24,15 @@ You write normally. When you save, AutoCogito scans the text for five kinds of t
 
 ```
 Had lunch with @Ana and @João-Silva at !Cafe-Luso. #work #food
+Ana says ~Pedro is moving to Porto.
 
 mood:8 energy:6 sleep:7.5h steps:9200 spent:12,50 workout:run [x]meditate [ ]read
 ```
 
 | Token       | What it creates | Example | Notes |
 | ----------- | --------------- | ------- | ----- |
-| `@Name`     | a **person**    | `@Ana`, `@João-Silva` | `-` or `_` stand in for spaces, so `@João-Silva` shows as "João Silva". |
+| `@Name`     | a **person** you were with | `@Ana`, `@João-Silva` | `-` or `_` stand in for spaces, so `@João-Silva` shows as "João Silva". |
+| `~Name`     | a **person** you only mentioned | `~Pedro` | Same person as `@Pedro`, but you weren't with them. See below. |
 | `!Place`    | a **place**     | `!Home`, `!Cafe-Luso` | Same naming rules as people. Pin it on the map from the place's page. |
 | `#tag`      | a **topic**     | `#work`, `#side-project` | Always stored in lowercase. |
 | `key:value` | a **metric** value | `mood:8`, `sleep:7.5h`, `workout:run` | Numbers become numeric metrics. A word becomes a text metric. |
@@ -42,6 +44,13 @@ mood:8 energy:6 sleep:7.5h steps:9200 spent:12,50 workout:run [x]meditate [ ]rea
 - A name is letters (accents included), digits, `-` and `_`. It ends at the first space or punctuation mark, so `@Ana,` and `@Ana.` both mean Ana.
 - Matching ignores case. `@ana`, `@Ana` and `@ANA` are the same person, who keeps the spelling from their first mention.
 - A token only counts at the start of a word. That means `ana@mail.com`, `Great!` and `issue#4` are left alone.
+
+**Seen or mentioned: `@Name` / `~Name`**
+- Use `@Ana` when you were with Ana (in person, a call, anything you count as time together). Use `~Ana` when you only talk or write about her.
+- Both link to the same person. A mention shows up on her page, in search, in the timeline filter, in "Often with" and in the Graph.
+- Only `@` counts as time together: mood together, last seen, the "haven't seen in a while" reminders, "Days with X" insights, the social battery, "Seen this week", and top people on the dashboard and the yearly review.
+- If an entry has both `@Ana` and `~Ana`, Ana counts as seen that day.
+- `~` needs a letter right after it, so `~30 min` and `~5km` stay plain text.
 
 **Metrics: `key:value`**
 - The key is lowercase letters, digits and `_`, starting with a letter: `mood`, `sleepq`, `screen_time`.

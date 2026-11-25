@@ -108,7 +108,7 @@ function bonds(): MagiSystem {
   const t = today();
   const seen = (since: string) => db().prepare(`
     SELECT p.name, count(*) n FROM entry_people ep JOIN people p ON p.id=ep.person_id JOIN entries e ON e.id=ep.entry_id
-    WHERE e.date > ? GROUP BY p.id ORDER BY n DESC`).all(since) as { name: string; n: number }[];
+    WHERE e.date > ? AND ep.seen=1 GROUP BY p.id ORDER BY n DESC`).all(since) as { name: string; n: number }[];
   const week = seen(addDays(t, -7));
   const fortnight = seen(addDays(t, -14));
   const total = (db().prepare("SELECT count(*) n FROM people").get() as { n: number }).n;

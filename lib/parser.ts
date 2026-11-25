@@ -2,7 +2,8 @@
  * AutoCogito entry parser.
  *
  * Syntax inside free text:
- *   @Name          person      (@Joao-Silva -> "Joao Silva")
+ *   @Name          person you were with   (@Joao-Silva -> "Joao Silva")
+ *   ~Name          person only mentioned  (talked/wrote about, not seen)
  *   !Place         place       (!Lisbon-Cafe -> "Lisbon Cafe")
  *   #tag           tag
  *   key:value      metric      (mood:8, sleep:7.5h, spent:12,50, workout:run)
@@ -27,6 +28,8 @@ export interface Token {
   value?: number;
   /** text value for non-numeric metrics */
   text?: string;
+  /** people only: true for @Name (you were with them), false for ~Name (just mentioned) */
+  seen?: boolean;
   /** 0-based paragraph index (paragraphs are separated by blank lines) */
   para: number;
 }
@@ -34,7 +37,8 @@ export interface Token {
 export type MentionKind = "person" | "place" | "tag";
 
 export interface Parsed {
-  people: { key: string; name: string }[];
+  /** seen = at least one @Name in the entry; only ~Name means just mentioned */
+  people: { key: string; name: string; seen: boolean }[];
   places: { key: string; name: string }[];
   tags: string[];
   metrics: { key: string; value: number | null; text: string | null }[];
@@ -63,8 +67,8 @@ function paraOf(starts: number[], pos: number): number {
 
 const NAME = "[\\p{L}\\p{N}][\\p{L}\\p{N}_\\-]*";
 const TOKEN_RE = new RegExp(
-  "(?<![\\p{L}\\p{N}_@!#:\\]])(?:" +
-    `(@)(${NAME})` + // 1,2 person
+  "(?<![\\p{L}\\p{N}_@!#~:\\]])(?:" +
+    `([@~])(${NAME})` + // 1,2 person (@ seen, ~ mentioned)
     `|(!)(${NAME})` + // 3,4 place
     `|(#)(${NAME})` + // 5,6 tag
     `|\\[( |x|X)\\] ?(${NAME})` + // 7,8 habit
@@ -86,7 +90,9 @@ export function tokenize(body: string): Token[] {
     const end = start + raw.length;
     const para = paraOf(starts, start);
     if (m[1]) {
-      tokens.push({ type: "person", start, end, raw, para, key: toKey(m[2]), name: toDisplay(m[2]) });
+      // ~ must be followed by a letter, so "~30 min" or "~5km" stay plain text
+      if (m[1] === "~" && !/^\p{L}/u.test(m[2])) continue;
+      tokens.push({ type: "person", start, end, raw, para, key: toKey(m[2]), name: toDisplay(m[2]), seen: m[1] === "@" });
     } else if (m[3]) {
       tokens.push({ type: "place", start, end, raw, para, key: toKey(m[4]), name: toDisplay(m[4]) });
     } else if (m[5]) {
@@ -109,7 +115,7 @@ export function tokenize(body: string): Token[] {
 
 export function parse(body: string): Parsed {
   const tokens = tokenize(body);
-  const people = new Map<string, string>();
+  const people = new Map<string, { name: string; seen: boolean }>();
   const places = new Map<string, string>();
   const tags = new Set<string>();
   const metrics = new Map<string, { value: number | null; text: string | null }>();
@@ -119,7 +125,11 @@ export function parse(body: string): Parsed {
     if (t.type === "person" || t.type === "place" || t.type === "tag") {
       mentions.set(`${t.type}|${t.key}|${t.para}`, { kind: t.type, key: t.key, para: t.para });
     }
-    if (t.type === "person" && !people.has(t.key)) people.set(t.key, t.name);
+    if (t.type === "person") {
+      const cur = people.get(t.key);
+      if (!cur) people.set(t.key, { name: t.name, seen: !!t.seen });
+      else if (t.seen) cur.seen = true;
+    }
     if (t.type === "place" && !places.has(t.key)) places.set(t.key, t.name);
     if (t.type === "tag") tags.add(t.key);
     // last occurrence wins for metrics/habits
@@ -127,7 +137,7 @@ export function parse(body: string): Parsed {
     if (t.type === "habit") habits.set(t.key, t.value === 1);
   }
   return {
-    people: [...people].map(([key, name]) => ({ key, name })),
+    people: [...people].map(([key, v]) => ({ key, ...v })),
     places: [...places].map(([key, name]) => ({ key, name })),
     tags: [...tags],
     metrics: [...metrics].map(([key, v]) => ({ key, ...v })),

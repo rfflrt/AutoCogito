@@ -37,7 +37,8 @@ export default async function PersonPage({ params }: { params: Promise<{ key: st
       <Banner className="mb-6">
         <div className="min-w-[200px]">
           <div className="sys text-[11px] text-ink">@{slug(p.name)} &nbsp;/&nbsp; Personnel {file}</div>
-          <div className="disp mt-1.5 text-[30px] uppercase text-white">{p.n} mentions</div>
+          <div className="disp mt-1.5 text-[30px] uppercase text-white">Seen {p.seen}×</div>
+          {p.n > p.seen && <div className="sys mt-1 text-[10px] text-ink-2">+{p.n - p.seen} {p.n - p.seen === 1 ? "mention" : "mentions"} (~{slug(p.name)})</div>}
         </div>
         <div className="flex items-center gap-5">
           <span className="num text-[44px] text-white">{fmtNum(p.mood.v)}</span>

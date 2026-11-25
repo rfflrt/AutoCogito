@@ -36,7 +36,7 @@ const tokCls: Record<Token["type"], string> = {
   habit: "text-tok-habit",
 };
 
-const AC_LABEL = { "@": "Person matches", "!": "Place matches", "#": "Topic matches" } as const;
+const AC_LABEL = { "@": "Person matches", "~": "Person matches (mention)", "!": "Place matches", "#": "Topic matches" } as const;
 
 const DRAFT_KEY = "autocogto-draft";
 const editorFont = "font-mono text-[15px] leading-[1.4rem]";
@@ -122,12 +122,12 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
   /* ---------------------------------------------------- autocomplete */
   const ac = useMemo(() => {
     const before = text.slice(0, caret);
-    const m = before.match(/(?:^|[^\p{L}\p{N}_])([@!#])([\p{L}\p{N}_-]*)$/u);
+    const m = before.match(/(?:^|[^\p{L}\p{N}_])([@~!#])([\p{L}\p{N}_-]*)$/u);
     if (!m || !sugg) return null;
-    const sym = m[1] as "@" | "!" | "#";
+    const sym = m[1] as "@" | "~" | "!" | "#";
     const q = toKey(m[2]);
     const pool: { key: string; label: string }[] =
-      sym === "@" ? sugg.people.map((p) => ({ key: p.key, label: p.name }))
+      sym === "@" || sym === "~" ? sugg.people.map((p) => ({ key: p.key, label: p.name }))
       : sym === "!" ? sugg.places.map((p) => ({ key: p.key, label: p.name }))
       : sugg.tags.map((t) => ({ key: t, label: t }));
     const items = pool
@@ -288,7 +288,7 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
             <div className="relative">
               {/* highlight layer */}
               <div aria-hidden className={`pointer-events-none absolute inset-0 whitespace-pre-wrap break-words ${editorFont} ${editorPad} text-ink`}>
-                {segments(text).map((s, i) => (s.token ? <span key={i} className={tokCls[s.token.type]}>{s.text}</span> : <span key={i}>{s.text}</span>))}
+                {segments(text).map((s, i) => (s.token ? <span key={i} className={s.token.type === "person" && !s.token.seen ? "text-tok-person opacity-60" : tokCls[s.token.type]}>{s.text}</span> : <span key={i}>{s.text}</span>))}
                 {"\n"}
               </div>
               {/* caret mirror for autocomplete placement */}
@@ -348,7 +348,7 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
         <div className="min-w-0 space-y-5">
           <Panel n={2} title="Detected entities">
             <dl className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
-              <Row k="Person" v={parsed.people.map((p) => <span key={p.key} className="text-tok-person">@{p.key} <span className="text-ink-2">{p.name}</span></span>)} />
+              <Row k="Person" v={parsed.people.map((p) => <span key={p.key} className={`text-tok-person ${p.seen ? "" : "opacity-60"}`}>{p.seen ? "@" : "~"}{p.key} <span className="text-ink-2">{p.name}{p.seen ? "" : " · mentioned"}</span></span>)} />
               <Row k="Place" v={parsed.places.map((p) => <span key={p.key} className="text-tok-place">!{p.key} <span className="text-ink-2">{p.name}</span></span>)} />
               <Row k="Topic" v={parsed.tags.map((t) => <span key={t} className="text-tok-tag">#{t}</span>)} />
               <dt className="sys pt-0.5 text-[10px] text-ink-2">Metrics</dt>

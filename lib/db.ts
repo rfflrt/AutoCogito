@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS tags (
 CREATE TABLE IF NOT EXISTS entry_people (
   entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
   person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  seen INTEGER NOT NULL DEFAULT 1, -- 1 = @Name (you were with them), 0 = only ~Name (mentioned)
   PRIMARY KEY (entry_id, person_id)
 );
 CREATE TABLE IF NOT EXISTS entry_places (
@@ -122,7 +123,7 @@ CREATE TABLE IF NOT EXISTS collection_entries (
 );
 `;
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 /** Insert paragraph-level mentions for one entry (ids must already exist). */
 export function writeMentions(d: Database.Database, entryId: number, body: string) {
@@ -149,6 +150,12 @@ export function migrate(d: Database.Database) {
     // v2: optional per-metric target ("at least" when higher is better, otherwise "at most")
     const cols = d.prepare("PRAGMA table_info(metric_defs)").all() as { name: string }[];
     if (!cols.some((c) => c.name === "target")) d.exec("ALTER TABLE metric_defs ADD COLUMN target REAL");
+  }
+  if (v < 3) {
+    // v3: entry_people.seen separates "was with them" (@Name) from "only mentioned" (~Name).
+    // Every existing link is an @ mention, so the default of 1 is already right.
+    const cols = d.prepare("PRAGMA table_info(entry_people)").all() as { name: string }[];
+    if (!cols.some((c) => c.name === "seen")) d.exec("ALTER TABLE entry_people ADD COLUMN seen INTEGER NOT NULL DEFAULT 1");
   }
   if (v < SCHEMA_VERSION) d.pragma(`user_version = ${SCHEMA_VERSION}`);
 }
