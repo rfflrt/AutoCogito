@@ -47,7 +47,7 @@ mood:8 energy:6 sleep:7.5h steps:9200 spent:12,50 workout:run [x]meditate [ ]rea
 
 **Seen or mentioned: `@Name` / `~Name`**
 - Use `@Ana` when you were with Ana (in person, a call, anything you count as time together). Use `~Ana` when you only talk or write about her.
-- Both link to the same person. A mention shows up on her page, in search, in the timeline filter, in "Often with" and in the Graph.
+- Both link to the same person. A mention shows up on her page, in search, in the timeline filter, in "Often with" and in the Graph. On the Graph, a link drawn only from `~` mentions is dashed.
 - Only `@` counts as time together: mood together, last seen, the "haven't seen in a while" reminders, "Days with X" insights, the social battery, "Seen this week", and top people on the dashboard and the yearly review.
 - If an entry has both `@Ana` and `~Ana`, Ana counts as seen that day.
 - `~` needs a letter right after it, so `~30 min` and `~5km` stay plain text.

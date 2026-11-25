@@ -8,7 +8,8 @@ const ForceGraph2D = dynamic(() => import("./GraphInner"), { ssr: false });
 
 type Kind = "person" | "place" | "tag";
 interface GNode { id: string; name: string; kind: Kind; n: number; key: string; x?: number; y?: number }
-interface GLink { source: string | GNode; target: string | GNode; n: number }
+/** seen = false when every shared paragraph only cites one side with ~Name */
+interface GLink { source: string | GNode; target: string | GNode; n: number; seen: boolean }
 
 const COLOR: Record<Kind, string> = { person: "#c5e09b", place: "#f0c050", tag: "#8a9688" };
 const SIG = "#ff6a3d";
@@ -37,7 +38,7 @@ export function NetworkGraph({ data }: { data: { nodes: GNode[]; links: GLink[] 
   // filter by kind and link strength; keep a stable copy so the simulation is not reset on hover
   const graph = useMemo(() => {
     const links = data.links
-      .map((l) => ({ source: sid(l.source), target: sid(l.target), n: l.n }))
+      .map((l) => ({ source: sid(l.source), target: sid(l.target), n: l.n, seen: l.seen }))
       .filter((l) => l.n >= minLinks && kinds[l.source.split(":")[0] as Kind] && kinds[l.target.split(":")[0] as Kind]);
     const used = new Set(links.flatMap((l) => [l.source, l.target]));
     const nodes = data.nodes.filter((n) => kinds[n.kind] && (used.has(n.id) || minLinks <= 1)).map((n) => ({ ...n }));
@@ -81,6 +82,10 @@ export function NetworkGraph({ data }: { data: { nodes: GNode[]; links: GLink[] 
             {k === "person" ? "People" : k === "place" ? "Places" : "Topics"}
           </button>
         ))}
+        <span className="sys flex items-center gap-2 text-[10px] text-ink-2" title="The link only comes from ~Name: one of them was talked about, not there">
+          <span className="inline-block w-5 border-t border-dashed" style={{ borderColor: COLOR.person }} />
+          Only mentioned
+        </span>
         <label className="sys ml-auto flex items-center gap-2 text-[10px] text-sig">
           Min. links
           <select value={minLinks} onChange={(e) => setMinLinks(Number(e.target.value))} className="cursor-pointer appearance-none bg-transparent text-sig outline-none [&>option]:bg-panel">
@@ -101,6 +106,7 @@ export function NetworkGraph({ data }: { data: { nodes: GNode[]; links: GLink[] 
               height={620}
               backgroundColor="rgba(0,0,0,0)"
               linkWidth={(l: GLink) => Math.min(3, 0.4 + Math.log2(1 + l.n) * 0.5)}
+              linkLineDash={(l: GLink) => (l.seen ? null : [4, 3])}
               linkColor={(l: GLink) => {
                 const on = neighbors.size && neighbors.has(sid(l.source)) && neighbors.has(sid(l.target)) && (sid(l.source) === (hover ?? sel?.id) || sid(l.target) === (hover ?? sel?.id));
                 return on ? "rgba(197,224,155,0.7)" : "rgba(197,224,155,0.13)";

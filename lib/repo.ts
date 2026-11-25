@@ -441,24 +441,25 @@ export function graphData() {
   const d = db();
   const people = d.prepare(`SELECT p.key, p.name, count(*) n FROM people p JOIN entry_people ep ON ep.person_id=p.id GROUP BY p.id`).all() as { key: string; name: string; n: number }[];
   const places = d.prepare(`SELECT p.key, p.name, count(*) n FROM places p JOIN entry_places ep ON ep.place_id=p.id GROUP BY p.id`).all() as { key: string; name: string; n: number }[];
-  // links = shared paragraphs; n = number of entries where they share one
-  const pp = d.prepare(`SELECT a.key s, b.key t, count(DISTINCT x.entry_id) n
+  // links = shared paragraphs; n = number of entries where they share one;
+  // seen = 1 if at least once neither side was only a ~mention (otherwise the graph draws it dashed)
+  const pp = d.prepare(`SELECT a.key s, b.key t, count(DISTINCT x.entry_id) n, max(x.seen*y.seen) seen
     FROM entry_mentions x JOIN entry_mentions y ON y.entry_id=x.entry_id AND y.para=x.para AND y.kind='person' AND y.ref_id>x.ref_id
     JOIN people a ON a.id=x.ref_id JOIN people b ON b.id=y.ref_id
-    WHERE x.kind='person' GROUP BY x.ref_id, y.ref_id`).all() as { s: string; t: string; n: number }[];
-  const pl = d.prepare(`SELECT a.key s, b.key t, count(DISTINCT x.entry_id) n
+    WHERE x.kind='person' GROUP BY x.ref_id, y.ref_id`).all() as { s: string; t: string; n: number; seen: number }[];
+  const pl = d.prepare(`SELECT a.key s, b.key t, count(DISTINCT x.entry_id) n, max(x.seen*y.seen) seen
     FROM entry_mentions x JOIN entry_mentions y ON y.entry_id=x.entry_id AND y.para=x.para AND y.kind='place'
     JOIN people a ON a.id=x.ref_id JOIN places b ON b.id=y.ref_id
-    WHERE x.kind='person' GROUP BY x.ref_id, y.ref_id`).all() as { s: string; t: string; n: number }[];
+    WHERE x.kind='person' GROUP BY x.ref_id, y.ref_id`).all() as { s: string; t: string; n: number; seen: number }[];
   // the most used topics, linked to the people and places they share a paragraph with
   const tags = d.prepare(`SELECT t.name, count(*) n FROM tags t JOIN entry_tags et ON et.tag_id=t.id GROUP BY t.id ORDER BY n DESC LIMIT 14`).all() as { name: string; n: number }[];
   const tagNames = new Set(tags.map((t) => t.name));
-  const xt = d.prepare(`SELECT x.kind, CASE x.kind WHEN 'person' THEN a.key ELSE b.key END s, t.name t, count(DISTINCT x.entry_id) n
+  const xt = d.prepare(`SELECT x.kind, CASE x.kind WHEN 'person' THEN a.key ELSE b.key END s, t.name t, count(DISTINCT x.entry_id) n, max(x.seen*y.seen) seen
     FROM entry_mentions x JOIN entry_mentions y ON y.entry_id=x.entry_id AND y.para=x.para AND y.kind='tag'
     JOIN tags t ON t.id=y.ref_id
     LEFT JOIN people a ON x.kind='person' AND a.id=x.ref_id
     LEFT JOIN places b ON x.kind='place' AND b.id=x.ref_id
-    WHERE x.kind IN ('person','place') GROUP BY x.kind, x.ref_id, y.ref_id`).all() as { kind: "person" | "place"; s: string; t: string; n: number }[];
+    WHERE x.kind IN ('person','place') GROUP BY x.kind, x.ref_id, y.ref_id`).all() as { kind: "person" | "place"; s: string; t: string; n: number; seen: number }[];
   return {
     nodes: [
       ...people.map((p) => ({ id: `person:${p.key}`, name: p.name, kind: "person" as const, n: p.n, key: p.key })),
@@ -466,9 +467,9 @@ export function graphData() {
       ...tags.map((t) => ({ id: `tag:${t.name}`, name: t.name, kind: "tag" as const, n: t.n, key: t.name })),
     ],
     links: [
-      ...pp.map((l) => ({ source: `person:${l.s}`, target: `person:${l.t}`, n: l.n })),
-      ...pl.map((l) => ({ source: `person:${l.s}`, target: `place:${l.t}`, n: l.n })),
-      ...xt.filter((l) => tagNames.has(l.t)).map((l) => ({ source: `${l.kind}:${l.s}`, target: `tag:${l.t}`, n: l.n })),
+      ...pp.map((l) => ({ source: `person:${l.s}`, target: `person:${l.t}`, n: l.n, seen: !!l.seen })),
+      ...pl.map((l) => ({ source: `person:${l.s}`, target: `place:${l.t}`, n: l.n, seen: !!l.seen })),
+      ...xt.filter((l) => tagNames.has(l.t)).map((l) => ({ source: `${l.kind}:${l.s}`, target: `tag:${l.t}`, n: l.n, seen: !!l.seen })),
     ],
   };
 }

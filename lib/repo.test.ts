@@ -64,7 +64,7 @@ describe("migration", () => {
     migrate(d);
     const after = (d.prepare("SELECT count(*) n FROM entry_mentions").get() as { n: number }).n;
     expect(after).toBe(before);
-    expect(d.pragma("user_version", { simple: true })).toBe(3);
+    expect(d.pragma("user_version", { simple: true })).toBe(4);
     expect(repo.personDetail("ana")!.withPeople.map((p) => p.key)).toEqual(["rui"]);
   });
 });
@@ -80,6 +80,15 @@ describe("seen vs mentioned", () => {
     const { entries } = repo.listEntries({ person: "zoe" });
     expect(entries).toHaveLength(2);
     expect(entries.find((e) => e.date === "2026-02-15")!.people.find((p) => p.key === "zoe")!.seen).toBe(false);
+  });
+
+  it("marks graph links that only come from ~mentions", () => {
+    repo.saveEntry({ date: "2026-02-12", body: "@Zoe and @Max at !Pier.\n\n@Zoe at !Lab, talking about ~Max." });
+    const g = repo.graphData();
+    const link = (s: string, t: string) => g.links.find((l) => (l.source === s && l.target === t) || (l.source === t && l.target === s));
+    expect(link("person:max", "person:zoe")?.seen).toBe(true); // together at the pier once
+    expect(link("person:zoe", "place:lab")?.seen).toBe(true);
+    expect(link("person:max", "place:lab")?.seen).toBe(false); // Max was only talked about there
   });
 
   it("keeps the ~ when renaming", () => {

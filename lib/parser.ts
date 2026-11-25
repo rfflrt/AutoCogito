@@ -43,8 +43,9 @@ export interface Parsed {
   tags: string[];
   metrics: { key: string; value: number | null; text: string | null }[];
   habits: { key: string; done: boolean }[];
-  /** every person/place/tag with the paragraph it appears in (deduped) */
-  mentions: { kind: MentionKind; key: string; para: number }[];
+  /** every person/place/tag with the paragraph it appears in (deduped).
+   *  seen is false only for a person cited with ~Name and never @Name in that paragraph. */
+  mentions: { kind: MentionKind; key: string; para: number; seen: boolean }[];
 }
 
 const PARA_BREAK = /\n[ \t]*\n\s*/g;
@@ -120,10 +121,14 @@ export function parse(body: string): Parsed {
   const tags = new Set<string>();
   const metrics = new Map<string, { value: number | null; text: string | null }>();
   const habits = new Map<string, boolean>();
-  const mentions = new Map<string, { kind: MentionKind; key: string; para: number }>();
+  const mentions = new Map<string, { kind: MentionKind; key: string; para: number; seen: boolean }>();
   for (const t of tokens) {
     if (t.type === "person" || t.type === "place" || t.type === "tag") {
-      mentions.set(`${t.type}|${t.key}|${t.para}`, { kind: t.type, key: t.key, para: t.para });
+      const id = `${t.type}|${t.key}|${t.para}`;
+      const seen = t.type !== "person" || !!t.seen;
+      const cur = mentions.get(id);
+      if (!cur) mentions.set(id, { kind: t.type, key: t.key, para: t.para, seen });
+      else if (seen) cur.seen = true;
     }
     if (t.type === "person") {
       const cur = people.get(t.key);

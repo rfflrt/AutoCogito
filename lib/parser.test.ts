@@ -48,9 +48,9 @@ describe("parse", () => {
       { key: "pedro-costa", name: "Pedro Costa", seen: false },
     ]);
     expect(p.mentions.filter((m) => m.kind === "person")).toEqual([
-      { kind: "person", key: "ana", para: 0 },
-      { kind: "person", key: "pedro-costa", para: 0 },
-      { kind: "person", key: "ana", para: 1 },
+      { kind: "person", key: "ana", para: 0, seen: true },
+      { kind: "person", key: "pedro-costa", para: 0, seen: false },
+      { kind: "person", key: "ana", para: 1, seen: false },
     ]);
   });
 
@@ -97,10 +97,10 @@ describe("paragraphs", () => {
     const body = "Morning with @Ana at !Cafe.\nStill morning #coffee\n\n  \nEvening at !Gym alone.\n\nmood:7";
     const m = parse(body).mentions;
     expect(m).toEqual([
-      { kind: "person", key: "ana", para: 0 },
-      { kind: "place", key: "cafe", para: 0 },
-      { kind: "tag", key: "coffee", para: 0 },
-      { kind: "place", key: "gym", para: 1 },
+      { kind: "person", key: "ana", para: 0, seen: true },
+      { kind: "place", key: "cafe", para: 0, seen: true },
+      { kind: "tag", key: "coffee", para: 0, seen: true },
+      { kind: "place", key: "gym", para: 1, seen: true },
     ]);
     expect(tokenize(body).find((t) => t.type === "metric")?.para).toBe(2);
   });
@@ -108,8 +108,8 @@ describe("paragraphs", () => {
   it("keeps one mention per paragraph but repeats across paragraphs", () => {
     const m = parse("@Ana and @ana\n\n@Ana again").mentions;
     expect(m).toEqual([
-      { kind: "person", key: "ana", para: 0 },
-      { kind: "person", key: "ana", para: 1 },
+      { kind: "person", key: "ana", para: 0, seen: true },
+      { kind: "person", key: "ana", para: 1, seen: true },
     ]);
   });
 });

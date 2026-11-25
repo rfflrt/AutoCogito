@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS entry_mentions (
   para INTEGER NOT NULL,
   kind TEXT NOT NULL, -- person | place | tag
   ref_id INTEGER NOT NULL,
+  seen INTEGER NOT NULL DEFAULT 1, -- 0 = a person only cited with ~Name in this paragraph
   PRIMARY KEY (entry_id, para, kind, ref_id)
 );
 CREATE INDEX IF NOT EXISTS entry_mentions_ref ON entry_mentions(kind, ref_id);
@@ -123,15 +124,15 @@ CREATE TABLE IF NOT EXISTS collection_entries (
 );
 `;
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 /** Insert paragraph-level mentions for one entry (ids must already exist). */
 export function writeMentions(d: Database.Database, entryId: number, body: string) {
   for (const m of parse(body).mentions) {
     const table = m.kind === "person" ? "people" : m.kind === "place" ? "places" : "tags";
     const col = m.kind === "tag" ? "name" : "key";
-    d.prepare(`INSERT OR IGNORE INTO entry_mentions (entry_id, para, kind, ref_id)
-      SELECT ?, ?, ?, id FROM ${table} WHERE ${col} = ?`).run(entryId, m.para, m.kind, m.key);
+    d.prepare(`INSERT OR IGNORE INTO entry_mentions (entry_id, para, kind, ref_id, seen)
+      SELECT ?, ?, ?, id, ? FROM ${table} WHERE ${col} = ?`).run(entryId, m.para, m.kind, m.seen ? 1 : 0, m.key);
   }
 }
 
@@ -156,6 +157,17 @@ export function migrate(d: Database.Database) {
     // Every existing link is an @ mention, so the default of 1 is already right.
     const cols = d.prepare("PRAGMA table_info(entry_people)").all() as { name: string }[];
     if (!cols.some((c) => c.name === "seen")) d.exec("ALTER TABLE entry_people ADD COLUMN seen INTEGER NOT NULL DEFAULT 1");
+  }
+  if (v < 4) {
+    // v4: entry_mentions.seen, so the graph can tell "together" links from mention-only ones
+    const cols = d.prepare("PRAGMA table_info(entry_mentions)").all() as { name: string }[];
+    if (!cols.some((c) => c.name === "seen")) d.exec("ALTER TABLE entry_mentions ADD COLUMN seen INTEGER NOT NULL DEFAULT 1");
+    d.transaction(() => {
+      d.exec("DELETE FROM entry_mentions");
+      for (const e of d.prepare("SELECT id, body FROM entries").all() as { id: number; body: string }[]) {
+        writeMentions(d, e.id, e.body);
+      }
+    })();
   }
   if (v < SCHEMA_VERSION) d.pragma(`user_version = ${SCHEMA_VERSION}`);
 }
