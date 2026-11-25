@@ -26,7 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <div className="flex min-h-[calc(100vh-42px)]">
           <Sidebar records={tot.entries} since={tot.first} />
           <div className="flex min-w-0 flex-1 flex-col border-l border-line">
-            <main className="hud-boot w-full max-w-[1320px] flex-1 px-5 pb-16 pt-7 md:px-8">{children}</main>
+            <main className="hud-boot mx-auto w-full max-w-[1680px] flex-1 px-5 pb-16 pt-7 md:px-8">{children}</main>
             <footer className="sys flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-sig/70 px-5 py-3 text-[10px] text-ink-3 md:px-8">
               <span>AutoCogito / Subject 01</span>
               <span>•</span>
