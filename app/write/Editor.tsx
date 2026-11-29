@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CornerDownLeft, Minus, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, CornerDownLeft, Minus, Plus, Trash2 } from "lucide-react";
 import { parse, segments, setHabit, setMetric, toKey, type Token } from "@/lib/parser";
 import type { MetricDef } from "@/lib/repo";
 import { joinHeading, splitHeading } from "@/lib/entryText";
-import { fmtDate } from "@/lib/dates";
+import { addDays, daysBetween, fmtDate, today } from "@/lib/dates";
 import { PageHeader, Panel } from "@/components/hud/Panel";
 
 interface Suggest {
@@ -66,6 +66,7 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
   const pendingCaret = useRef<number | null>(null);
   const prompt = useMemo(() => PROMPTS[new Date().getDate() % PROMPTS.length], []);
   const body = joinHeading(title, text);
+  const todayStr = useMemo(() => today(), []);
   const dirty = body !== saved || date !== savedDate;
 
   useEffect(() => {
@@ -266,11 +267,23 @@ export function Editor({ initial }: { initial: { id?: number; date: string; body
         <div className="min-w-0 space-y-5">
           <Panel n={1} title="Free-text input" bodyClass="px-4 pb-4">
             <div className="sys flex flex-wrap items-center gap-x-5 gap-y-1 py-4 text-[10px] text-ink-2">
-              <label className="relative cursor-pointer hover:text-ink">
-                {fmtDate(date, { day: "2-digit", month: "short", year: "numeric" }).toUpperCase()}
-                <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Entry date"
-                  className="absolute inset-0 cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full" />
-              </label>
+              <span className="flex items-center gap-1">
+                <button type="button" onClick={() => setDate(addDays(date, -1))} className="px-1 text-ink-3 hover:text-ink" aria-label="Previous day" title="Previous day"><ChevronLeft size={14} /></button>
+                <label className="relative flex cursor-pointer items-center gap-1.5 border border-line px-2 py-1 text-ink hover:border-line-strong" title="Pick the day this entry is for">
+                  <CalendarDays size={12} />
+                  {fmtDate(date, { weekday: "short", day: "2-digit", month: "short", year: "numeric" }).toUpperCase()}
+                  <input type="date" value={date} max={todayStr} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Entry date"
+                    onClick={(e) => { try { e.currentTarget.showPicker(); } catch {} }}
+                    className="absolute inset-0 cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full" />
+                </label>
+                <button type="button" onClick={() => setDate(addDays(date, 1))} disabled={date >= todayStr} className="px-1 text-ink-3 hover:text-ink disabled:opacity-30" aria-label="Next day" title="Next day"><ChevronRight size={14} /></button>
+                {date !== todayStr && (
+                  <>
+                    <span className="ml-1 text-warn">Backdated · {daysBetween(date, todayStr)}d ago</span>
+                    <button type="button" onClick={() => setDate(todayStr)} className="ml-1 text-ink-3 hover:text-ink">Today</button>
+                  </>
+                )}
+              </span>
               <span suppressHydrationWarning>{clock}</span>
               <span>/</span>
               <span className={dirty ? "text-warn" : "text-data"}>{draftLine}</span>
