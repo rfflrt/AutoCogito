@@ -2,6 +2,8 @@
 
 A personal diary and life-metrics console. You write your days in free text and tag as you go. AutoCogito pulls out the people, places, topics, metrics and habits in each entry, then turns them into dashboards, search, maps, a relationship graph, automatic insights and a yearly review.
 
+Built using Claude.
+
 Everything runs locally. Your diary is a single SQLite file on your machine and is never committed or sent anywhere.
 
 ## Quick start
