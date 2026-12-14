@@ -174,7 +174,7 @@ export function insightPanels(days = 90) {
   const sleepR = sleepPts.length >= 3 ? pearson(sleepPts.map((p) => p.x), sleepPts.map((p) => p.y)) : null;
 
   // 02: yesterday's X -> today's mood, as a signed mood difference (above vs below X's median)
-  const lagged: { label: string; diff: number; n: number }[] = [];
+  const lagged: { label: string; cut: string; diff: number; n: number }[] = [];
   const defs = new Map(metricDefs().map((d) => [d.key, d]));
   for (const key of new Set([...table.values()].flatMap((r) => Object.keys(r)))) {
     if (key === "mood" || defs.get(key)?.type === "text") continue;
@@ -190,7 +190,7 @@ export function insightPanels(days = 90) {
     const lo = pairs.filter((p) => p[0] <= med).map((p) => p[1]);
     if (hi.length < 4 || lo.length < 4) continue;
     const label = defs.get(key)?.label ?? key;
-    lagged.push({ label: `${label} > ${Number.isInteger(med) ? med : med.toFixed(1)}${defs.get(key)?.unit === "h" ? "h" : ""}`, diff: avg(hi) - avg(lo), n: pairs.length });
+    lagged.push({ label, cut: `${Number.isInteger(med) ? med : med.toFixed(1)}${defs.get(key)?.unit === "h" ? "h" : ""}`, diff: avg(hi) - avg(lo), n: pairs.length });
   }
   lagged.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
 
