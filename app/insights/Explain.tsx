@@ -8,9 +8,9 @@ export function Section({ n, title, intro, children }: { n: string; title: strin
   return (
     <section className="mt-12 first:mt-0">
       <div className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line pb-3">
-        <span className="sys text-[11px] text-sig">{n}</span>
+        <span className="sys text-[13px] text-sig">{n}</span>
         <h2 className="title-card text-[28px] text-ink">{title}</h2>
-        <p className="w-full max-w-3xl text-[12px] leading-relaxed text-ink-2">{intro}</p>
+        <p className="w-full max-w-3xl text-[14px] leading-relaxed text-ink-2">{intro}</p>
       </div>
       {children}
     </section>
@@ -19,20 +19,20 @@ export function Section({ n, title, intro, children }: { n: string; title: strin
 
 /** One line under the panel header: what the chart is. */
 export function What({ children }: { children: React.ReactNode }) {
-  return <p className="mb-4 text-[11.5px] leading-relaxed text-ink-2">{children}</p>;
+  return <p className="mb-4 text-[13px] leading-relaxed text-ink-2">{children}</p>;
 }
 
 /** The computed, plain-language reading of the panel. */
 export function Takeaway({ children, tone = "data" }: { children: React.ReactNode; tone?: "data" | "sig" | "quiet" }) {
   const border = tone === "sig" ? "border-sig" : tone === "quiet" ? "border-line-strong" : "border-data";
-  return <p className={`mt-4 border-l-2 ${border} bg-panel-2 px-3 py-2 text-[12px] leading-relaxed text-ink`}>{children}</p>;
+  return <p className={`mt-4 border-l-2 ${border} bg-panel-2 px-3 py-2 text-[14px] leading-relaxed text-ink`}>{children}</p>;
 }
 
 /** Folded details on method: hidden until asked for. */
 export function How({ children }: { children: React.ReactNode }) {
   return (
-    <details className="group mt-3 text-[11px] text-ink-3">
-      <summary className="sys cursor-pointer list-none text-[9px] hover:text-ink-2">
+    <details className="group mt-3 text-[13px] text-ink-3">
+      <summary className="sys cursor-pointer list-none text-[11px] hover:text-ink-2">
         <span className="group-open:hidden">+ How it’s calculated</span>
         <span className="hidden group-open:inline">− How it’s calculated</span>
       </summary>

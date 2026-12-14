@@ -54,7 +54,7 @@ function Insights({ d }: { d: ReturnType<typeof insightPanels> }) {
         <BannerStat label="Your baseline mood" value={fmtNum(base)} />
         <BannerStat label="Days with mood" value={moodDays} />
         <BannerStat label="Window" value={`${d.days} days`} big={false} />
-        <span className="sys ml-auto max-w-sm text-[10px] leading-relaxed text-ink">
+        <span className="sys ml-auto max-w-sm text-[12px] leading-relaxed text-ink">
           Everything is compared with your baseline: your average mood over the last {d.days} days you logged.
         </span>
       </Banner>
@@ -104,7 +104,7 @@ function Insights({ d }: { d: ReturnType<typeof insightPanels> }) {
       </Section>
 
       <h2 className="title-card mt-14 text-[30px] text-sig">Signal ≠ cause</h2>
-      <p className="mt-3 max-w-3xl text-[12px] leading-relaxed text-ink-2">
+      <p className="mt-3 max-w-3xl text-[14px] leading-relaxed text-ink-2">
         These are observational associations, not predictions or medical advice. If you see friends on weekends and weekends are relaxed,
         friends and good moods will line up even if one doesn’t cause the other. Small samples, missing days and context can change the picture.
         Click through to the underlying entries before drawing conclusions.
@@ -126,17 +126,17 @@ function Guide({ base }: { base: number }) {
     <details className="hud-panel group mb-10" open>
       <summary className="hud-head cursor-pointer list-none">
         <span className="hud-tab">How to read this page</span>
-        <span className="sys ml-auto text-[10px] text-ink-3"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span></span>
+        <span className="sys ml-auto text-[12px] text-ink-3"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span></span>
       </summary>
       <div className="grid gap-x-8 gap-y-4 p-4 md:grid-cols-2 xl:grid-cols-4">
         {terms.map(([k, v]) => (
           <div key={k}>
-            <div className="sys mb-1 text-[10px] text-sig">{k}</div>
-            <p className="text-[12px] leading-relaxed text-ink-2">{v}</p>
+            <div className="sys mb-1 text-[12px] text-sig">{k}</div>
+            <p className="text-[14px] leading-relaxed text-ink-2">{v}</p>
           </div>
         ))}
       </div>
-      <p className="border-t border-line px-4 py-3 text-[11px] text-ink-3">
+      <p className="border-t border-line px-4 py-3 text-[13px] text-ink-3">
         Most panels use the last {WINDOW} days you logged. “What stands out” and the pattern log use all your history. Momentum compares the last 30 days with the 30 before.
       </p>
     </details>
@@ -148,7 +148,7 @@ function Guide({ base }: { base: number }) {
 type Log = ReturnType<typeof computeInsights>;
 
 function Headlines({ log }: { log: Log }) {
-  if (!log.length) return <p className="text-[12px] text-ink-3">No clear patterns yet. Keep logging mood alongside other things and they’ll show up here.</p>;
+  if (!log.length) return <p className="text-[14px] text-ink-3">No clear patterns yet. Keep logging mood alongside other things and they’ll show up here.</p>;
   const top = log.slice(0, 4);
   return (
     <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
@@ -156,10 +156,10 @@ function Headlines({ log }: { log: Log }) {
         const up = i.direction === "up";
         return (
           <div key={i.kind + i.title} className={`hud-panel border-t-2 p-4 ${up ? "!border-t-data" : "!border-t-sig"}`}>
-            <div className={`sys text-[10px] ${up ? "text-data" : "text-sig"}`}>{up ? "▲" : "▼"} {i.title}</div>
-            <p className="mt-2 min-h-[54px] text-[13px] leading-relaxed text-ink">{i.detail}</p>
+            <div className={`sys text-[12px] ${up ? "text-data" : "text-sig"}`}>{up ? "▲" : "▼"} {i.title}</div>
+            <p className="mt-2 min-h-[54px] text-[15px] leading-relaxed text-ink">{i.detail}</p>
             <div className="mt-3"><Meter value={i.strength} color={up ? "var(--color-data)" : "var(--color-sig)"} /></div>
-            <div className="sys mt-1.5 text-[9px] text-ink-3">{strengthWord(i.strength)} · based on {i.n} days</div>
+            <div className="sys mt-1.5 text-[11px] text-ink-3">{strengthWord(i.strength)} · based on {i.n} days</div>
           </div>
         );
       })}
@@ -183,9 +183,9 @@ function Distribution({ x }: { x: X }) {
           <div className="flex h-[130px] items-end gap-1.5">
             {dist.bins.map((b, i) => (
               <div key={i} className="flex flex-1 flex-col items-center justify-end">
-                <span className="mb-1 text-[9px] text-ink-3">{b || ""}</span>
+                <span className="mb-1 text-[11px] text-ink-3">{b || ""}</span>
                 <span className="w-full" style={{ height: `${(b / maxBin) * 95}px`, minHeight: b ? 3 : 1, background: !b ? "var(--color-line)" : i + 1 <= 4 ? "var(--color-sig)" : i + 1 >= 7 ? "var(--color-data)" : "var(--color-data-dim)" }} />
-                <span className="sys mt-2 text-[9px] text-ink-3">{i + 1}</span>
+                <span className="sys mt-2 text-[11px] text-ink-3">{i + 1}</span>
               </div>
             ))}
           </div>
@@ -201,7 +201,7 @@ function Distribution({ x }: { x: X }) {
           </Takeaway>
           <How>“Ups and downs” is the standard deviation: on a typical day your mood sits about this many points away from your average.</How>
         </>
-      ) : <p className="text-[12px] text-ink-3">No mood logged in this window.</p>}
+      ) : <p className="text-[14px] text-ink-3">No mood logged in this window.</p>}
     </Panel>
   );
 }
@@ -243,7 +243,7 @@ function Momentum({ x }: { x: X }) {
               const cls = !meaningful ? "text-ink-2" : good ? "text-data" : "text-sig";
               const u = m.unit === "h" ? "h" : "";
               return (
-                <li key={m.key} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 text-[12px]">
+                <li key={m.key} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 text-[14px]">
                   <Link href={`/metrics?m=${m.key}`} className="truncate text-ink hover:underline">{m.label}</Link>
                   <span className="tabular-nums text-ink-3">{fmtNum(m.prev)}{u} → {fmtNum(m.recent)}{u}</span>
                   <span className={`w-14 text-right tabular-nums ${cls}`}>{!meaningful ? "≈" : m.delta > 0 ? "▲" : "▼"} {fmtNum(Math.abs(m.delta))}</span>
@@ -260,7 +260,7 @@ function Momentum({ x }: { x: X }) {
             (set “higher is better” per metric in Settings). “≈” means the change is small compared with how much the metric normally varies.
           </How>
         </>
-      ) : <p className="text-[12px] text-ink-3">Needs about two months of data.</p>}
+      ) : <p className="text-[14px] text-ink-3">Needs about two months of data.</p>}
     </Panel>
   );
 }
@@ -272,7 +272,7 @@ function Sleep({ d }: { d: D }) {
   return (
     <Panel n={4} title="Sleep → next-day mood" right={`${d.sleepPts.length} nights`}>
       <What>Each dot is one night: hours slept (across) against your mood the following day (up). The orange line is the overall trend.</What>
-      {d.sleepPts.length >= 3 ? <Scatter pts={d.sleepPts} /> : <p className="text-[12px] text-ink-3">Log sleep and mood on consecutive days to see this.</p>}
+      {d.sleepPts.length >= 3 ? <Scatter pts={d.sleepPts} /> : <p className="text-[14px] text-ink-3">Log sleep and mood on consecutive days to see this.</p>}
       {r !== null && (
         <Takeaway tone={Math.abs(r) < 0.1 ? "quiet" : r > 0 ? "data" : "sig"}>
           {Math.abs(r) < 0.1
@@ -297,7 +297,7 @@ function Yesterday({ d }: { d: D }) {
             {d.lagged.map((l) => {
               const pos = l.diff >= 0;
               return (
-                <li key={l.label} className="grid grid-cols-[170px_minmax(0,1fr)_56px] items-center gap-4 text-[12px]">
+                <li key={l.label} className="grid grid-cols-[210px_minmax(0,1fr)_60px] items-center gap-4 text-[14px]">
                   <span className="truncate text-ink">{l.label} <span className="text-ink-3">above {l.cut}</span></span>
                   <span className="h-4 border-l border-line-strong pl-3">
                     <span className="block h-full" style={{ width: `${(Math.abs(l.diff) / maxLag) * 100}%`, background: pos ? "var(--color-data)" : "var(--color-sig)" }} />
@@ -314,7 +314,7 @@ function Yesterday({ d }: { d: D }) {
           )}
           <How>“Above X” uses each metric’s median (your middle value) as the cut-off. The number is next-day mood after days above it, minus next-day mood after days at or below it.</How>
         </>
-      ) : <p className="text-[12px] text-ink-3">Not enough consecutive days yet.</p>}
+      ) : <p className="text-[14px] text-ink-3">Not enough consecutive days yet.</p>}
     </Panel>
   );
 }
@@ -327,14 +327,14 @@ function Habits({ d }: { d: D }) {
       <What>Your average mood on days you did each habit, against days you logged it as missed with <code className="text-tok-habit">[ ]</code>.</What>
       {d.habits.length ? (
         <>
-          <div className="sys grid grid-cols-[minmax(0,1fr)_64px_64px_64px] gap-2 text-[9px] text-ink-3">
+          <div className="sys grid grid-cols-[minmax(0,1fr)_64px_64px_64px] gap-2 text-[11px] text-ink-3">
             <span /><span className="text-center">Done</span><span className="text-center">Missed</span><span className="text-right">Gap</span>
           </div>
           {d.habits.map((h) => {
             const diff = h.done !== null && h.missed !== null ? h.done - h.missed : null;
             return (
               <div key={h.name} className="grid grid-cols-[minmax(0,1fr)_64px_64px_64px] items-center gap-2 border-b border-line py-2.5 last:border-0">
-                <span className="truncate text-[13px] capitalize text-ink">{habitName(h.name)} <span className="text-[10px] normal-case text-ink-3">· {h.n}d</span></span>
+                <span className="truncate text-[15px] capitalize text-ink">{habitName(h.name)} <span className="text-[12px] normal-case text-ink-3">· {h.n}d</span></span>
                 <span className="num text-center text-[22px] text-data">{fmtNum(h.done)}</span>
                 <span className="num text-center text-[22px] text-ink-2">{fmtNum(h.missed)}</span>
                 <span className={`text-right tabular-nums ${diff === null ? "text-ink-3" : diff >= 0 ? "text-data" : "text-sig"}`}>{diff === null ? "—" : signed(diff)}</span>
@@ -347,7 +347,7 @@ function Habits({ d }: { d: D }) {
             </Takeaway>
           )}
         </>
-      ) : <p className="text-[12px] text-ink-3">Track habits like <code className="text-tok-habit">[x]walk</code> and <code className="text-tok-habit">[ ]walk</code> to compare.</p>}
+      ) : <p className="text-[14px] text-ink-3">Track habits like <code className="text-tok-habit">[x]walk</code> and <code className="text-tok-habit">[ ]walk</code> to compare.</p>}
     </Panel>
   );
 }
@@ -364,8 +364,8 @@ function Social({ d }: { d: D }) {
               <li key={`${s.kind}${s.key}`}>
                 <Link href={`/${s.kind === "person" ? "people" : "places"}/${encodeURIComponent(s.key)}`}
                   className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 py-2 hover:bg-panel-2">
-                  <span className={`truncate text-[13px] ${s.kind === "person" ? "text-tok-person" : "text-tok-place"}`}>{s.kind === "person" ? "@" : "!"}{slug(s.label)}</span>
-                  <span className="sys text-[9px] text-ink-3">{s.n}d</span>
+                  <span className={`truncate text-[15px] ${s.kind === "person" ? "text-tok-person" : "text-tok-place"}`}>{s.kind === "person" ? "@" : "!"}{slug(s.label)}</span>
+                  <span className="sys text-[11px] text-ink-3">{s.n}d</span>
                   <span className={`num w-14 text-right text-[20px] ${s.diff >= 0 ? "text-data" : "text-sig"}`}>{signed(s.diff)}</span>
                 </Link>
               </li>
@@ -374,7 +374,7 @@ function Social({ d }: { d: D }) {
           {up.length > 0 && <Takeaway>Days with {up.slice(0, 3).map((s) => s.label).join(", ")} tend to be better than usual.</Takeaway>}
           <How>Only people and places on at least {d.minShared} days with a mood are listed. <code className="text-tok-person">~mentions</code> don’t count, only days you were actually with someone.</How>
         </>
-      ) : <p className="text-[12px] text-ink-3">No one appears often enough yet (needs {d.minShared}+ days).</p>}
+      ) : <p className="text-[14px] text-ink-3">No one appears often enough yet (needs {d.minShared}+ days).</p>}
     </Panel>
   );
 }
@@ -392,7 +392,7 @@ function Topics({ x }: { x: X }) {
           <ul className="space-y-3">
             {topics.map((t) => (
               <li key={t.name}>
-                <Link href={`/timeline?tag=${encodeURIComponent(t.name)}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-[12px] hover:underline">
+                <Link href={`/timeline?tag=${encodeURIComponent(t.name)}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-[14px] hover:underline">
                   <span className="truncate text-tok-tag">#{t.name} <span className="text-ink-3">· {t.n}d</span></span>
                   <span className={`tabular-nums ${t.diff >= 0 ? "text-data" : "text-sig"}`}>{signed(t.diff)}</span>
                 </Link>
@@ -411,7 +411,7 @@ function Topics({ x }: { x: X }) {
           )}
           <How>Only tags used on at least 5 days with a mood are included. Click a tag to see those entries.</How>
         </>
-      ) : <p className="text-[12px] text-ink-3">Tag your days with #topics to compare.</p>}
+      ) : <p className="text-[14px] text-ink-3">Tag your days with #topics to compare.</p>}
     </Panel>
   );
 }
@@ -425,7 +425,7 @@ function Battery({ x }: { x: X }) {
     <Panel n={9} title="Social battery" right="avg mood">
       <What>Your average mood grouped by how many people you were with that day (<span className="text-tok-person">@</span> only). Shows whether company recharges or drains you.</What>
       <Columns data={x.social.map((s) => ({ label: `${s.label} ppl`, value: s.mood }))} highlight={best?.i} height={110} barMax={40} />
-      <div className="sys -mt-1 flex justify-around text-[9px] text-ink-3">{x.social.map((s) => <span key={s.label}>{s.n}d</span>)}</div>
+      <div className="sys -mt-1 flex justify-around text-[11px] text-ink-3">{x.social.map((s) => <span key={s.label}>{s.n}d</span>)}</div>
       {best && worst && best.i !== worst.i && (
         <Takeaway tone={best.v - worst.v < 0.3 ? "quiet" : "data"}>
           {best.v - worst.v < 0.3 ? "Company doesn’t seem to change your mood much either way."
@@ -445,7 +445,7 @@ function Extremes({ x }: { x: X }) {
       <div className="grid gap-6 md:grid-cols-2">
         {([["Highs", x.extremes.best, x.extremes.bestThreads, "text-data"], ["Lows", x.extremes.worst, x.extremes.worstThreads, "text-sig"]] as const).map(([label, list, threads, cls]) => (
           <div key={label}>
-            <div className={`sys mb-2 text-[10px] ${cls}`}>{label}</div>
+            <div className={`sys mb-2 text-[12px] ${cls}`}>{label}</div>
             <ul className="space-y-2">
               {list.slice(0, 3).map((day) => {
                 const e = entriesOnDate(day.date)[0];
@@ -454,14 +454,14 @@ function Extremes({ x }: { x: X }) {
                     <span className={`num text-[22px] ${cls}`}>{fmtNum(day.mood, 0)}</span>
                     <Link href={e ? `/write?id=${e.id}` : `/calendar?d=${day.date}`} className="min-w-0 hover:underline">
                       <span className="disp block truncate text-[16px] text-ink">{e ? entryTitle(e.body).title : "—"}</span>
-                      <span className="sys block text-[9px] text-ink-3">{fmtDate(day.date, { day: "2-digit", month: "short" })}</span>
+                      <span className="sys block text-[11px] text-ink-3">{fmtDate(day.date, { day: "2-digit", month: "short" })}</span>
                     </Link>
                   </li>
                 );
               })}
             </ul>
-            <div className="sys mb-1.5 mt-4 text-[9px] text-ink-3">Shows up on several {label.toLowerCase()} (of top 5)</div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+            <div className="sys mb-1.5 mt-4 text-[11px] text-ink-3">Shows up on several {label.toLowerCase()} (of top 5)</div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
               {threads.length ? threads.map((t) => (
                 <span key={t.kind + t.label} className={KIND_CLS[t.kind]}>{SIGIL[t.kind]}{slug(t.label)} <span className="text-ink-3">×{t.n}</span></span>
               )) : <span className="text-ink-3">Nothing repeats.</span>}
@@ -496,6 +496,10 @@ function Writing({ x }: { x: X }) {
 /* ================================================================ 05 */
 
 function Matrix({ x }: { x: X }) {
+  // fewer metrics, bigger cells: the grid stays roughly the same size
+  const size = Math.round(Math.max(56, Math.min(96, 640 / Math.max(1, x.keys.length))));
+  const box = { width: size, minWidth: size, maxWidth: size, height: size };
+  const big = size >= 80;
   return (
     <Panel n={12} title="Correlation matrix" right="same day / r">
       <What>
@@ -503,15 +507,15 @@ function Matrix({ x }: { x: X }) {
         Hover a cell for the exact value and number of days.
       </What>
       {x.keys.length >= 2 ? (
-        <div className="grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)]">
+        <div className="grid items-start gap-8 xl:grid-cols-[auto_minmax(240px,320px)]">
           <div className="overflow-x-auto">
-            <table className="border-separate border-spacing-[3px] text-[10px]">
+            <table className="border-separate border-spacing-1 text-[14px]">
               <thead>
                 <tr>
                   <th />
                   {x.labels.map((l) => (
-                    <th key={l} className="relative h-[86px] w-9 min-w-9 max-w-9 p-0 font-normal">
-                      <span className="sys absolute bottom-1 left-1/2 origin-bottom-left -rotate-60 whitespace-nowrap text-[9px] text-ink-2">{l}</span>
+                    <th key={l} className="relative h-[120px] p-0 font-normal" style={{ ...box, height: 120 }}>
+                      <span className="sys absolute bottom-2 left-1/2 origin-bottom-left -rotate-55 whitespace-nowrap text-[13px] text-ink-2">{l}</span>
                     </th>
                   ))}
                 </tr>
@@ -519,11 +523,11 @@ function Matrix({ x }: { x: X }) {
               <tbody>
                 {x.matrix.map((row, i) => (
                   <tr key={x.keys[i]}>
-                    <th className="sys whitespace-nowrap pr-2 text-right text-[9px] font-normal text-ink-2">{x.labels[i]}</th>
+                    <th className="sys whitespace-nowrap pr-3 text-right text-[13px] font-normal text-ink-2">{x.labels[i]}</th>
                     {row.map((c, j) => (
                       <td key={j} title={i === j ? x.labels[i] : `${x.labels[i]} × ${x.labels[j]}: r = ${c.r === null ? "n/a" : c.r.toFixed(2)} (${c.n} days), ${rWords(c.r)}`}
-                        className="h-9 w-9 min-w-9 max-w-9 text-center tabular-nums" style={i === j ? { background: "var(--color-line)" } : cell(c.r)}>
-                        {i === j || c.r === null || Math.abs(c.r) < 0.15 ? "" : c.r.toFixed(1).replace("0.", ".").replace("-.", "−.")}
+                        className={`text-center tabular-nums ${big ? "text-[17px]" : ""}`} style={{ ...box, ...(i === j ? { background: "var(--color-line)" } : cell(c.r)) }}>
+                        {i === j || c.r === null || Math.abs(c.r) < 0.15 ? "" : c.r.toFixed(2).replace("0.", ".").replace("-.", "−.")}
                       </td>
                     ))}
                   </tr>
@@ -531,14 +535,14 @@ function Matrix({ x }: { x: X }) {
               </tbody>
             </table>
           </div>
-          <div className="space-y-3 text-[12px] leading-relaxed text-ink-2">
+          <div className="space-y-3 text-[14px] leading-relaxed text-ink-2 xl:pt-[120px]">
             <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 bg-data" /> <span><span className="text-ink">Green:</span> move together. When one is high, so is the other.</span></div>
             <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 bg-sig" /> <span><span className="text-ink">Orange:</span> move apart. When one is high, the other tends to be low.</span></div>
             <p>Brighter means stronger. Blank cells mean no real link (under ±.15) or too few shared days.</p>
             <MatrixTop x={x} />
           </div>
         </div>
-      ) : <p className="text-[12px] text-ink-3">Log at least two metrics for 10 days.</p>}
+      ) : <p className="text-[14px] text-ink-3">Log at least two metrics for 10 days.</p>}
     </Panel>
   );
 }
@@ -564,9 +568,9 @@ function HabitWeek({ x }: { x: X }) {
       <What>For each habit, how often you did it on each weekday, out of the days you logged it. Brighter means more often.</What>
       {x.habitWeek.length ? (
         <>
-          <div className="grid grid-cols-[100px_repeat(7,minmax(0,1fr))] gap-1 text-[10px]">
+          <div className="grid grid-cols-[100px_repeat(7,minmax(0,1fr))] gap-1 text-[12px]">
             <span />
-            {"MTWTFSS".split("").map((dd, i) => <span key={i} className="sys text-center text-[9px] text-ink-3">{dd}</span>)}
+            {"MTWTFSS".split("").map((dd, i) => <span key={i} className="sys text-center text-[11px] text-ink-3">{dd}</span>)}
             {x.habitWeek.map((h) => (
               <div key={h.name} className="contents">
                 <span className="truncate self-center pr-2 capitalize text-ink">{habitName(h.name)}</span>
@@ -581,7 +585,7 @@ function HabitWeek({ x }: { x: X }) {
           </div>
           <Takeaway tone="quiet">Look for dark columns: those are the weekdays a habit tends to slip.</Takeaway>
         </>
-      ) : <p className="text-[12px] text-ink-3">Track habits for a few weeks to see your weekly rhythm.</p>}
+      ) : <p className="text-[14px] text-ink-3">Track habits for a few weeks to see your weekly rhythm.</p>}
     </Panel>
   );
 }
@@ -596,17 +600,17 @@ function PatternLog({ log }: { log: Log }) {
             <li key={i.kind + i.title} className="grid grid-cols-[22px_minmax(0,1fr)_110px] items-center gap-3 py-2.5">
               <span className={i.direction === "up" ? "text-data" : "text-sig"}>{i.direction === "up" ? "▲" : "▼"}</span>
               <span className="min-w-0">
-                <span className="block truncate text-[12px] text-ink">{i.title}</span>
-                <span className="block text-[11px] text-ink-3">{i.detail}</span>
+                <span className="block truncate text-[14px] text-ink">{i.title}</span>
+                <span className="block text-[13px] text-ink-3">{i.detail}</span>
               </span>
               <span>
                 <Meter value={i.strength} color={i.direction === "up" ? "var(--color-data)" : "var(--color-sig)"} />
-                <span className="sys mt-1 block text-[9px] text-ink-3">{strengthWord(i.strength)} · {i.n}d</span>
+                <span className="sys mt-1 block text-[11px] text-ink-3">{strengthWord(i.strength)} · {i.n}d</span>
               </span>
             </li>
           ))}
         </ul>
-      ) : <p className="text-[12px] text-ink-3">No clear patterns yet.</p>}
+      ) : <p className="text-[14px] text-ink-3">No clear patterns yet.</p>}
       <How>Correlations are only listed at r ±0.25 or more, and mood differences only when they’re large relative to your normal ups and downs. Anything based on fewer than 10 days (4 for habits, people and weekdays) is left out.</How>
     </Panel>
   );
@@ -617,7 +621,7 @@ function PatternLog({ log }: { log: Log }) {
 function Stat({ k, v, warn = false }: { k: string; v: string | number; warn?: boolean }) {
   return (
     <div>
-      <dt className="sys text-[9px] text-ink-3">{k}</dt>
+      <dt className="sys text-[11px] text-ink-3">{k}</dt>
       <dd className={`num mt-1 text-[26px] ${warn ? "text-sig" : "text-data"}`}>{v}</dd>
     </div>
   );
@@ -643,11 +647,11 @@ function Scatter({ pts }: { pts: { x: number; y: number }[] }) {
       <rect x={L} y={8} width={W - L - 10} height={H - B - 16} fill="none" stroke="#c5e09b" strokeOpacity={0.14} />
       {pts.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={2.4} fill="#c5e09b" fillOpacity={0.85} />)}
       <line x1={sx(x0)} y1={sy(slope * x0 + icpt)} x2={sx(x1)} y2={sy(slope * x1 + icpt)} stroke="#ff6a3d" strokeWidth={1.5} />
-      {ticks.map((t) => <text key={t} x={sx(t)} y={H - B + 8} textAnchor="middle" fill="#5f6a60" fontSize={10} style={mono}>{t}h</text>)}
-      <text x={(L + W - 10) / 2} y={H - 4} textAnchor="middle" fill="#9aa596" fontSize={9} style={mono}>HOURS SLEPT →</text>
-      <text x={L - 6} y={sy(y1) + 4} textAnchor="end" fill="#5f6a60" fontSize={10} style={mono}>{fmtNum(y1, 0)}</text>
-      <text x={L - 6} y={sy(y0) + 4} textAnchor="end" fill="#5f6a60" fontSize={10} style={mono}>{fmtNum(y0, 0)}</text>
-      <text x={12} y={(H - B) / 2} textAnchor="middle" fill="#9aa596" fontSize={9} style={mono} transform={`rotate(-90 12 ${(H - B) / 2})`}>NEXT-DAY MOOD →</text>
+      {ticks.map((t) => <text key={t} x={sx(t)} y={H - B + 8} textAnchor="middle" fill="#5f6a60" fontSize={12} style={mono}>{t}h</text>)}
+      <text x={(L + W - 10) / 2} y={H - 4} textAnchor="middle" fill="#9aa596" fontSize={11} style={mono}>HOURS SLEPT →</text>
+      <text x={L - 6} y={sy(y1) + 4} textAnchor="end" fill="#5f6a60" fontSize={12} style={mono}>{fmtNum(y1, 0)}</text>
+      <text x={L - 6} y={sy(y0) + 4} textAnchor="end" fill="#5f6a60" fontSize={12} style={mono}>{fmtNum(y0, 0)}</text>
+      <text x={12} y={(H - B) / 2} textAnchor="middle" fill="#9aa596" fontSize={11} style={mono} transform={`rotate(-90 12 ${(H - B) / 2})`}>NEXT-DAY MOOD →</text>
     </svg>
   );
 }
