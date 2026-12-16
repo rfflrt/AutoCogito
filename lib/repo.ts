@@ -421,17 +421,29 @@ export function topPlacesSince(from: string, limit = 6) {
 }
 
 /** Monica-style "you haven't seen X in a while" — gap well beyond their usual rhythm. */
+/**
+ * People you have been drifting from lately. Only people seen on at least
+ * REGULAR_DAYS distinct days in the last 90 days count, and their usual gap is
+ * measured inside that window, so old or one-off acquaintances drop out on
+ * their own. `close` marks the inner circle (CLOSE_DAYS+ days in 90).
+ */
+export const REGULAR_DAYS = 4;
+export const CLOSE_DAYS = 8;
 export function peopleReminders(limit = 5) {
   const t = today();
-  return listPeople()
-    .filter((p) => p.seen >= 3 && p.firstSeen && p.last)
+  const rows = db().prepare(`
+    SELECT p.name, p.key, count(DISTINCT e.date) days, min(e.date) first, max(e.date) last
+    FROM entry_people ep JOIN people p ON p.id=ep.person_id JOIN entries e ON e.id=ep.entry_id
+    WHERE ep.seen=1 AND e.date > ? AND e.date <= ?
+    GROUP BY p.id HAVING days >= ?`).all(addDays(t, -90), t, REGULAR_DAYS) as { name: string; key: string; days: number; first: string; last: string }[];
+  return rows
     .map((p) => {
-      const avgGap = daysBetween(p.firstSeen!, p.last!) / (p.seen - 1);
-      const since = daysBetween(p.last!, t);
-      return { ...p, since, avgGap: Math.round(avgGap) };
+      const avgGap = daysBetween(p.first, p.last) / (p.days - 1);
+      const since = daysBetween(p.last, t);
+      return { ...p, since, avgGap: Math.max(1, Math.round(avgGap)), close: p.days >= CLOSE_DAYS };
     })
     .filter((p) => p.since >= Math.max(14, p.avgGap * 2))
-    .sort((a, b) => b.since / Math.max(1, b.avgGap) - a.since / Math.max(1, a.avgGap))
+    .sort((a, b) => Number(b.close) - Number(a.close) || b.since / b.avgGap - a.since / a.avgGap)
     .slice(0, limit);
 }
 

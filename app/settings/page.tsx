@@ -39,7 +39,7 @@ export default async function SettingsPage() {
           <dl className="mt-6 grid grid-cols-[64px_1fr] gap-x-3 gap-y-1.5 text-[11px] leading-snug">
             <dt className="text-data">MIND</dt><dd className="text-ink-2">Alert: mood ≤ 4 or 1.5 below baseline. Watch: 0.6 below, or stress ≥ 7.</dd>
             <dt className="text-data">BODY</dt><dd className="text-ink-2">Alert: sleep under 5.5h. Watch: under 6.5h, or no exercise in 7 days.</dd>
-            <dt className="text-data">BONDS</dt><dd className="text-ink-2">Alert: no one in 14 days. Watch: no one this week, or someone overdue.</dd>
+            <dt className="text-data">BONDS</dt><dd className="text-ink-2">Alert: no one in 14 days, or people seen down 75% on baseline. Watch: down 50%, or a close person (8+ days in 90) or 2+ regulars overdue.</dd>
           </dl>
           <p className="mt-5 text-[10px] text-ink-3">Consensus is a majority vote. Missing data → no vote.</p>
         </Panel>
