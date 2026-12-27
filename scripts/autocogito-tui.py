@@ -234,6 +234,133 @@ def entradas_do_dia(iso):
     return api("GET", "/api/entries?" + urllib.parse.urlencode({"from": iso, "to": iso, "limit": 50}))["entries"]
 
 
+# ── métricas ─────────────────────────────────────────────────────────────────
+DEFS = {}  # key → definição do site (/api/metrics): label, unit, type, min, max, target, higher_is_better, pinned
+OITAVOS = "▏▎▍▌▋▊▉"
+PAINEL = 34       # largura do painel de métricas do editor
+DIAS_FAISCA = 7   # dias na faísca de cada métrica
+
+
+def metrica_principal():
+    """A primeira métrica fixada no site (pela ordem de lá): vira coluna na lista de dias."""
+    fixas = sorted((m for m in DEFS.values() if m.get("pinned") and m.get("type") != "text"), key=lambda m: m.get("sort", 0))
+    return fixas[0]["key"] if fixas else None
+
+
+def carregar_defs():
+    global DEFS
+    try:
+        DEFS = {m["key"]: m for m in api("GET", "/api/metrics", timeout=2)}
+    except ErroAPI:
+        pass
+
+
+def metricas(linhas):
+    """key → número ou texto, a última ocorrência vale (como em lib/parser.ts)."""
+    out = {}
+    for l in linhas:
+        for tipo, _, _, bruto in tokens(l):
+            if tipo == "metrica":
+                k, v = bruto.split(":", 1)
+                m = re.match(r"-?\d+(?:[.,]\d+)?", v)
+                out[k] = float(m[0].replace(",", ".")) if m else v
+    return out
+
+
+def metricas_do_dia(entradas):
+    """Média do dia por métrica numérica, juntando todas as entradas daquela data."""
+    soma = {}
+    for e in entradas:
+        for k, v in metricas(e["body"].split("\n")).items():
+            if isinstance(v, float):
+                soma.setdefault(k, []).append(v)
+    return {k: sum(v) / len(v) for k, v in soma.items()}
+
+
+def escala(key, valores):
+    d = DEFS.get(key, {})
+    lo, hi = d.get("min"), d.get("max")
+    if lo is None:
+        lo = min([0.0, *valores])
+    if hi is None:
+        hi = max([lo + 1, *valores])
+    return lo, max(hi, lo + 1e-9)
+
+
+def qualidade(key, v, lo, hi):
+    """Cor do valor: verde se bate a meta (ou está no lado bom da escala), amarelo perto, vermelho longe."""
+    d = DEFS.get(key)
+    if not d:
+        return "sinal"
+    bom = d.get("higher_is_better", 1)
+    alvo = d.get("target")
+    if alvo is not None:
+        if (v >= alvo) if bom else (v <= alvo):
+            return "dado"
+        return "aviso" if abs(v - alvo) <= (hi - lo) * 0.15 else "erro"
+    if d.get("max") is None:
+        return "sinal"  # sem escala nem meta: sem julgamento
+    f = (v - lo) / (hi - lo)
+    g = f if bom else 1 - f
+    return "dado" if g >= 0.6 else "aviso" if g >= 0.35 else "erro"
+
+
+def contagem(key):
+    """Notas de 1 a N (até 10) viram contagem de pontos, uma marca por ponto."""
+    d = DEFS.get(key, {})
+    return d.get("type") == "rating" and d.get("max") is not None and d["max"] <= 10 and float(d["max"]).is_integer()
+
+
+def barra(v, lo, hi, n, alvo=None):
+    """n células: (caractere, tipo) com tipo cheio, vazio ou alvo. v None: só a trilha."""
+    f = 0.0 if v is None else max(0.0, min(1.0, (v - lo) / (hi - lo)))
+    oitavos = round(f * n * 8)
+    cel = []
+    for i in range(n):
+        resto = oitavos - i * 8
+        if resto >= 8:
+            cel.append(["█", "cheio"])
+        elif resto > 0:
+            cel.append([OITAVOS[resto - 1], "cheio"])
+        else:
+            cel.append(["·", "vazio"])
+    if alvo is not None and hi > lo:
+        i = min(n - 1, max(0, int((alvo - lo) / (hi - lo) * n)))
+        if cel[i][1] == "vazio":
+            cel[i] = ["┊", "alvo"]
+    return cel
+
+
+def pontos(v, hi):
+    feitos = 0 if v is None else max(0, min(int(hi), round(v)))
+    return [["▰", "cheio"]] * feitos + [["▱", "vazio"]] * (int(hi) - feitos)
+
+
+def faisca(valores, lo, hi):
+    return "".join("·" if v is None else FAISCAS[max(1, min(8, round((v - lo) / (hi - lo) * 7) + 1))] for v in valores)
+
+
+def fmt_valor(key, v):
+    if isinstance(v, str):
+        return v
+    unid = DEFS.get(key, {}).get("unit", "")
+    unid = "" if unid.startswith("/") else unid
+    if abs(v) >= 10000:
+        return f"{v / 1000:.0f}k{unid}"
+    s = f"{v:.0f}" if float(v).is_integer() else f"{v:.1f}"
+    return s + unid
+
+
+def desenhar_barra(scr, y, x, key, v, lo, hi, n):
+    d = DEFS.get(key, {})
+    c = qualidade(key, v, lo, hi) if v is not None else "linha"
+    cel = pontos(v, d["max"]) if contagem(key) else barra(v, lo, hi, n, d.get("target"))
+    for i, (ch, tipo) in enumerate(cel[:n]):
+        attr = cor(c) | curses.A_BOLD if tipo == "cheio" else cor("aviso") if tipo == "alvo" else cor("linha") | curses.A_BOLD
+        escrever(scr, y, x + i, ch, attr)
+    return c
+
+
 # ── documento ────────────────────────────────────────────────────────────────
 class Doc:
     """Uma entrada do diário. `gravado`/`data_gravada` são o que o servidor tem (None: nada ainda)."""
@@ -442,6 +569,7 @@ class Editor:
         self.t_edit = 0.0
         self.aviso, self.t_aviso, self.c_aviso = "", 0.0, "dado"
         self.batidas = []  # instantes em que uma palavra foi concluída
+        self.hist_data, self.hist = None, {}
         if aviso:
             self.avisar(aviso, "aviso")
 
@@ -686,14 +814,85 @@ class Editor:
             return ESTADOS["sujo"]
         return ESTADOS["ok"] if self.doc.id is not None else ESTADOS["nova"]
 
+    def historico(self):
+        """Métricas dos 6 dias antes da data da entrada, e de outras entradas do mesmo dia (um pedido por data)."""
+        d = self.doc.data
+        if self.hist_data == d:
+            return self.hist
+        self.hist_data, self.hist = d, {}
+        ini = (date.fromisoformat(d) - timedelta(days=DIAS_FAISCA - 1)).isoformat()
+        try:
+            es = api("GET", "/api/entries?" + urllib.parse.urlencode({"from": ini, "to": d, "limit": 500}), timeout=2)["entries"]
+        except ErroAPI:
+            return self.hist
+        por_dia = {}
+        for e in es:
+            if e["id"] != self.doc.id:
+                por_dia.setdefault(e["date"], []).append(e)
+        self.hist = {dia: metricas_do_dia(v) for dia, v in por_dia.items()}
+        return self.hist
+
+    def painel(self, px, y0, altura):
+        """Painel de métricas: barra ou contagem, valor e a faísca dos últimos dias (hoje é o último ponto)."""
+        scr = self.scr
+        atual = metricas(self.L)
+        hist = self.historico()
+        dias = [(date.fromisoformat(self.doc.data) - timedelta(days=i)).isoformat() for i in range(DIAS_FAISCA - 1, -1, -1)]
+        fixas = sorted((k for k, m in DEFS.items() if m.get("pinned")), key=lambda k: DEFS[k].get("sort", 0))
+        usadas = [k for k in atual if k not in fixas]
+        numericas = [k for k in fixas + usadas if not isinstance(atual.get(k), str) and DEFS.get(k, {}).get("type") != "text"]
+        textos = [k for k in usadas if isinstance(atual[k], str)]
+
+        escrever(scr, y0, px, "MÉTRICAS", cor("texto") | curses.A_BOLD)
+        rot = f"{DIAS_FAISCA} DIAS ▸"
+        escrever(scr, y0, px + PAINEL - len(rot), rot, cor("apagado"))
+        y, faltam = y0 + 2, []
+        for k in numericas:
+            if y >= y0 + altura - 2:
+                break
+            v = atual.get(k)
+            serie = [v if dia == self.doc.data and v is not None else hist.get(dia, {}).get(k) for dia in dias]
+            if v is None and all(x is None for x in serie):
+                faltam.append(k)
+                continue
+            lo, hi = escala(k, [x for x in serie if x is not None])
+            rotulo = (DEFS.get(k, {}).get("label") or k).lower()
+            nome = rotulo if len(rotulo) <= 9 else k[:9]
+            escrever(scr, y, px, nome, cor("texto") if v is not None else cor("apagado"))
+            c = desenhar_barra(scr, y, px + 10, k, v, lo, hi, 10)
+            val = fmt_valor(k, v) if v is not None else "—"
+            escrever(scr, y, px + 21, val.rjust(5)[:6], cor(c) | curses.A_BOLD if v is not None else cor("linha"))
+            f = faisca(serie, lo, hi)
+            escrever(scr, y, px + PAINEL - len(f), f[:-1], cor("apagado"))
+            escrever(scr, y, px + PAINEL - 1, f[-1], cor(c) | curses.A_BOLD if v is not None else cor("linha"))
+            y += 1
+        for k in textos:
+            if y >= y0 + altura - 2:
+                break
+            escrever(scr, y, px, k[:9], cor("texto"))
+            escrever(scr, y, px + 10, str(atual[k])[: PAINEL - 10], cor("dado"))
+            y += 1
+        sem = [k for k in fixas if k not in atual]
+        if sem and y + 1 < y0 + altura:
+            dica = "falta: " + "  ".join(f"{k}:" for k in sem)
+            escrever(scr, y + 1, px, dica[:PAINEL], cor("apagado"))
+        elif not numericas and not textos:
+            escrever(scr, y0 + 2, px, "escreva mood:7 sleep:8h…", cor("linha") | curses.A_BOLD)
+
     def desenhar(self):
         scr = self.scr
         h, w = scr.getmaxyx()
-        self.larg = max(20, min(LARGURA, w - 16))
-        larg = self.larg
-        x0 = (w - larg) // 2 + 3
-        hx = x0 - 7  # coluna do HUD (inclui a margem de endereços)
-        hl = larg + 7
+        com_painel = w >= 7 + 50 + 3 + PAINEL + 4
+        if com_painel:
+            self.larg = larg = max(50, min(LARGURA, w - 7 - 3 - PAINEL - 6))
+            hl = 7 + larg + 3 + PAINEL
+            hx = (w - hl) // 2
+            x0 = hx + 7
+        else:
+            self.larg = larg = max(20, min(LARGURA, w - 16))
+            x0 = (w - larg) // 2 + 3
+            hx = x0 - 7  # coluna do HUD (inclui a margem de endereços)
+            hl = larg + 7
         y0 = 5
         self.altura = altura = max(1, h - y0 - 4)
 
@@ -722,7 +921,7 @@ class Editor:
         g = entidades(self.L)
         if not any(g.values()):
             escrever(scr, 3, x, "@pessoa  ~mencionada  !lugar  #tag  métrica:5  [x] hábito", cor("linha"))
-        for tipo in ("pessoa", "lugar", "tag", "metrica"):
+        for tipo in ("pessoa", "lugar", "tag") + (() if com_painel else ("metrica",)):
             for item in g[tipo]:
                 if x + len(item) > lim - 4:
                     escrever(scr, 3, x, "…", cor("apagado"))
@@ -744,6 +943,10 @@ class Editor:
                 a, b = max(a, s), min(b, e)
                 if a < b:
                     escrever(scr, y0 + i, x0 + a - s, linha[a:b], attr)
+        if com_painel:
+            for i in range(altura):
+                escrever(scr, y0 + i, x0 + larg + 1, "┊", cor("linha"))
+            self.painel(x0 + larg + 3, y0, altura)
 
         # telemetria
         regua(scr, h - 3, hx, hl)
@@ -979,6 +1182,7 @@ class Arquivo:
         self.q = ""
         self.itens, self.total, self.erro = [], 0, None
         self.dias = None  # data → [entradas], carregado na aba DIAS
+        self.met, self.chave, self.escala = {}, None, (0, 1)  # métricas por dia e a métrica da coluna
         self.rascunhos = []
         self.sel = 0
         self.carregar()
@@ -991,6 +1195,10 @@ class Arquivo:
                 self.dias = {}
                 for e in r["entries"]:
                     self.dias.setdefault(e["date"], []).append(e)
+                self.chave = metrica_principal()
+                self.met = {dia: metricas_do_dia(es) for dia, es in self.dias.items()}
+                vals = [m[self.chave] for m in self.met.values() if self.chave in m]
+                self.escala = escala(self.chave, vals) if self.chave else (0, 1)
                 self.total = r["total"]
             else:
                 params = {"limit": self.LOTE, "offset": len(self.itens) if mais else 0}
@@ -1022,12 +1230,15 @@ class Arquivo:
         linhas, mes = [], None
         while d >= ini:
             if mes is None or (d.year, d.month) != (mes[0], mes[1]):
-                mes = [d.year, d.month, 0, 0]  # ano, mês, dias escritos, dias listados
+                mes = [d.year, d.month, 0, 0, []]  # ano, mês, dias escritos, dias listados, valores da métrica
                 linhas.append(("mes", mes))
             iso = d.isoformat()
             es = self.dias.get(iso, [])
             mes[2] += bool(es)
             mes[3] += 1
+            v = self.met.get(iso, {}).get(self.chave) if self.chave else None
+            if v is not None:
+                mes[4].append(v)
             linhas.append(("dia", (iso, es, iso in rasc)))
             d -= timedelta(days=1)
         return linhas
@@ -1105,7 +1316,8 @@ class Arquivo:
             escrever(scr, 2, x + 1, sub, cor("aviso") if self.q else cor("apagado"))
         regua(scr, 3, x0, larg)
         if dias:
-            cab = f"     {'DATA':<12}{'DIA':<5}{'TÍTULO':<{tl + 3}}{'PALAVRAS':>9}{'PESSOAS':>9}"
+            met = (DEFS.get(self.chave, {}).get("label") or self.chave or "").upper()[:9]
+            cab = f"     {'DATA':<12}{'DIA':<5}{'TÍTULO':<{larg - 50}}{met:<10}{'PALAVRAS':>9}{'PESSOAS':>9}"
         else:
             cab = f"  {'ID':<6}{'DATA':<12}{'DIA':<5}{'TÍTULO':<{tl}}{'PALAVRAS':>9}{'PESSOAS':>9}"
         escrever(scr, 4, x0, cab, cor("apagado"))
@@ -1118,11 +1330,17 @@ class Arquivo:
             j, y = ini + i, 5 + i
             foco = j == self.sel
             if tipo == "mes":
-                ano, m, esc, tot = x
+                ano, m, esc, tot, vals = x
                 rot = f"━━ {MESES_LONGOS[m - 1]} {ano} "
                 fim = f" {esc:02d}/{tot:02d} DIAS"
+                if vals:
+                    media = sum(vals) / len(vals)
+                    txt = f" {self.chave} ø{media:.1f} "
+                    c = qualidade(self.chave, media, *self.escala)
                 escrever(scr, y, x0 + 2, rot + "━" * max(0, larg - 2 - len(rot) - len(fim)), cor("linha") | curses.A_BOLD)
                 escrever(scr, y, x0 + 2, rot.rstrip(), cor("sinal") | curses.A_BOLD)
+                if vals:
+                    escrever(scr, y, x0 + larg - len(fim) - len(txt) - 1, txt, cor(c) | curses.A_BOLD)
                 escrever(scr, y, x0 + larg - len(fim), fim, cor("dado") if esc else cor("apagado"))
                 continue
             escrever(scr, y, x0, "▶ " if foco else "  ", cor("sinal") | curses.A_BOLD)
@@ -1166,7 +1384,16 @@ class Arquivo:
         if es:
             e = max(es, key=lambda e: e["id"])
             t, cabec = titulo_de(e["body"])
-            escrever(scr, y, x0 + 22, (t or "(vazia)")[: tl + 1], cor("texto") | (curses.A_BOLD if cabec or foco else 0))
+            escrever(scr, y, x0 + 22, (t or "(vazia)")[: larg - 51], cor("texto") | (curses.A_BOLD if cabec or foco else 0))
+            v = self.met.get(iso, {}).get(self.chave) if self.chave else None
+            if v is not None:
+                c = desenhar_barra(scr, y, x0 + larg - 28, self.chave, v, *self.escala, 5) if not contagem(self.chave) else None
+                if c is None:  # nota: 5 células proporcionais, a contagem completa fica no editor
+                    cel = barra(v, *self.escala, 5)
+                    c = qualidade(self.chave, v, *self.escala)
+                    for i, (ch, tipo) in enumerate(cel):
+                        escrever(scr, y, x0 + larg - 28 + i, ch, cor(c) | curses.A_BOLD if tipo == "cheio" else cor("linha") | curses.A_BOLD)
+                escrever(scr, y, x0 + larg - 22, fmt_valor(self.chave, v)[:4], cor(c) | curses.A_BOLD)
             pessoas = len({p["key"] for e_ in es for p in e_.get("people", [])})
             fim = f"{sum(len(e_['body'].split()) for e_ in es):>9}{('@' + str(pessoas)) if pessoas else '·':>9}"
             escrever(scr, y, x0 + larg - len(fim), fim, cor("sinal") if foco else cor("apagado"))
@@ -1267,6 +1494,7 @@ def principal(scr, alvo, modo, rapido):
     curses.raw()  # ^S ^Q ^Z ^O chegam ao editor
     scr.keypad(True)
     iniciar_cores()
+    carregar_defs()
     if not rapido:
         abertura(scr)
     arq = None

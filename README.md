@@ -164,6 +164,11 @@ cogito -q …       # skip the opening animation (or AUTOCOGITO_RAPIDO=1)
 ```
 
 In the editor: `^S` save · `^D` change date · `^O` day list · `^E` entry list (`←`/`→` switch tabs) · `^Z`/`^Y` undo/redo · `^Q` quit.
+On a terminal at least 98 columns wide the editor shows a METRICS panel beside the text: ratings as a tally
+(`▰▰▰▰▰▱▱▱▱▱`), numbers as a bar with the target marked `┊`, the last 7 days as a sparkline, coloured green,
+yellow or red against the target and direction you set in Settings, and pinned metrics you haven't written yet.
+The day list shows the first pinned metric per day and its monthly average.
+
 It saves on every pause. If the server is down, or the entry was changed on the site in the meantime,
 the text goes to a draft in `~/.local/share/autocogito/rascunhos/` instead of overwriting anything;
 reopening the day resends it, and `^S` a second time resolves a conflict by overwriting.
