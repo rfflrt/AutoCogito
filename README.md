@@ -158,10 +158,12 @@ It talks to the running server through the same `/api/entries` API the site uses
 alias cogito="python3 ~/diary/scripts/autocogito-tui.py"
 cogito            # today's entry (or a new one)
 cogito ontem      # another day: YYYY-MM-DD, DD/MM, ontem, -3, +1
-cogito -a         # archive: browse, search, open
+cogito -d         # day list: every day, empty ones included, with month totals and streak
+cogito -a         # entry list, with search
+cogito -q …       # skip the opening animation (or AUTOCOGITO_RAPIDO=1)
 ```
 
-In the editor: `^S` save · `^D` change date · `^O` archive · `^Z`/`^Y` undo/redo · `^Q` quit.
+In the editor: `^S` save · `^D` change date · `^O` day list · `^E` entry list (`←`/`→` switch tabs) · `^Z`/`^Y` undo/redo · `^Q` quit.
 It saves on every pause. If the server is down, or the entry was changed on the site in the meantime,
 the text goes to a draft in `~/.local/share/autocogito/rascunhos/` instead of overwriting anything;
 reopening the day resends it, and `^S` a second time resolves a conflict by overwriting.

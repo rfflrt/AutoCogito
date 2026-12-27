@@ -7,9 +7,11 @@ Cliente de terminal do diário. Fala com o servidor em http://127.0.0.1:2077
 Uso:
   cogito               abre a entrada de hoje (ou começa uma nova)
   cogito ontem         abre outro dia: AAAA-MM-DD, DD/MM, hoje, ontem, anteontem, -3, +1
-  cogito -a            abre o arquivo de entradas
+  cogito -d            lista os dias (vazios inclusos) para escolher um
+  cogito -a            lista as entradas, com busca
+  -q                   pula a animação de abertura (ou AUTOCOGITO_RAPIDO=1)
 
-No editor: ^S grava · ^D muda a data · ^O arquivo · ^Z/^Y desfaz/refaz · ^Q sai.
+No editor: ^S grava · ^D muda a data · ^O lista de dias · ^E lista de entradas · ^Z/^Y desfaz/refaz · ^Q sai.
 Grava sozinho a cada pausa. Se o servidor não responder, o texto fica num
 rascunho em ~/.local/share/autocogito/rascunhos e é reenviado quando você
 abrir a entrada de novo.
@@ -19,6 +21,7 @@ Sem dependências: só Python 3 e curses.
 import curses
 import json
 import locale
+import math
 import os
 import re
 import sys
@@ -531,7 +534,7 @@ class Editor:
             self.tocar(1.0)  # grava na próxima volta
             self.avisar(f"data → {data_longa(nova)}")
 
-    # teclas: devolve None para continuar, ou "sair" / "arquivo"
+    # teclas: devolve None para continuar, ou "sair" / "dias" / "entradas"
     def tecla(self, k):
         L = self.L
         vis, ini = self.visuais()
@@ -539,7 +542,9 @@ class Editor:
             if k in ("\x11", "\x03"):          # ^Q ^C
                 return "sair"
             if k == "\x0f":                    # ^O
-                return "arquivo"
+                return "dias"
+            if k == "\x05":                    # ^E
+                return "entradas"
             if k == "\x13":                    # ^S
                 self.salvar(manual=True)
                 if self.estado is None and not self.sujo:
@@ -757,8 +762,8 @@ class Editor:
         if self.aviso and time.monotonic() - self.t_aviso < 5:
             escrever(scr, h - 1, hx, self.aviso, cor(self.c_aviso))
         else:
-            teclas(scr, h - 1, hx, (("^S", "gravar"), ("^D", "data"), ("^O", "arquivo"),
-                                    ("^Z", "desfazer"), ("^Y", "refazer"), ("^Q", "sair")))
+            teclas(scr, h - 1, hx, (("^S", "gravar"), ("^D", "data"), ("^O", "dias"), ("^E", "entradas"),
+                                    ("^Z ^Y", "desfaz/refaz"), ("^Q", "sair")))
 
         li, s, e = vis[r]
         try:
@@ -808,15 +813,63 @@ class Editor:
 
 
 # ── abertura ─────────────────────────────────────────────────────────────────
-ASCII = ["AUTO", "    COGI", "        TO"]
+# A marca do site (components/hud/Sidebar.tsx, app/icon.svg): três traços que quase fecham um
+# triângulo em volta de um ponto. Desenhada em braille: 2×4 pontos por célula, um ponto por unidade do svg.
+TRACOS = (((17.1, 10.4), (8.4, 26.6)), ((11.3, 32.0), (28.7, 32.0)), ((31.6, 26.6), (22.9, 10.4)))
+PONTOS = ((0, 0, 0x01), (0, 1, 0x02), (0, 2, 0x04), (1, 0, 0x08), (1, 1, 0x10), (1, 2, 0x20), (0, 3, 0x40), (1, 3, 0x80))
+LOGO_L, LOGO_A = 20, 10  # células
+
+
+def marca(progresso, losango):
+    """Duas camadas de LOGO_A linhas em braille: os traços (cada um desenhado até progresso[i], 0..1) e o losango."""
+    tracos, centro = [], []
+    for r in range(LOGO_A):
+        lt, lc = [], []
+        for c in range(LOGO_L):
+            bt = bc = 0
+            for dx, dy, bit in PONTOS:
+                x, y = c * 2 + dx + 0.5, r * 4 + dy + 0.5
+                for (a, b), p in zip(TRACOS, progresso):
+                    if p <= 0:
+                        continue
+                    vx, vy = b[0] - a[0], b[1] - a[1]
+                    t = max(0.0, min(1.0, ((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy)))
+                    if t <= p and math.hypot(x - a[0] - t * vx, y - a[1] - t * vy) <= 1.45:
+                        bt |= bit
+                        break
+                if losango and abs(x - 20) + abs(y - 23) <= 3.5:
+                    bc |= bit
+            lt.append(chr(0x2800 + bt) if bt else " ")
+            lc.append(chr(0x2800 + bc) if bc else " ")
+        tracos.append("".join(lt))
+        centro.append("".join(lc))
+    return tracos, centro
+
+
+GLIFOS = {  # 5 linhas de pixels, desenhadas em meios-blocos (3 linhas de texto)
+    "C": [".###", "#...", "#...", "#...", ".###"],
+    "O": [".##.", "#..#", "#..#", "#..#", ".##."],
+    "G": [".###", "#...", "#.##", "#..#", ".###"],
+    "I": ["###", ".#.", ".#.", ".#.", "###"],
+    "T": ["###", ".#.", ".#.", ".#.", ".#."],
+}
+
+
+def letreiro(texto):
+    px = [""] * 5
+    for i, ch in enumerate(texto):
+        for r in range(5):
+            px[r] += ("." if i else "") + GLIFOS[ch][r]
+    px.append("." * len(px[0]))
+    meio = {("#", "#"): "█", ("#", "."): "▀", (".", "#"): "▄"}
+    return ["".join(meio.get(par, " ") for par in zip(px[2 * i], px[2 * i + 1])) for i in range(3)]
 
 
 def abertura(scr):
-    """Abertura de ~2,5 s: decodifica a marca e mostra o estado do servidor. Qualquer tecla pula."""
+    """Abertura de ~3 s: a marca se desenha, o nome decodifica, o log mostra o servidor. Qualquer tecla pula."""
     import random
     curses.curs_set(0)
     scr.timeout(0)
-    ruido = "01░▒▓█/\\<>@!#~"
     try:
         n = api("GET", "/api/entries?limit=1", timeout=2)["total"]
         servidor, c_serv = f"{URL.split('//')[-1]} · {n} entradas", "dado"
@@ -824,14 +877,17 @@ def abertura(scr):
         servidor, c_serv = f"{URL.split('//')[-1]} · OFFLINE", "erro"
     nr = len(listar_rascunhos())
     log = [
-        ("carregando paleta", "#ff6a3d", "sinal"),
+        ("três núcleos", "▲ sincronizados", "sinal"),
         ("servidor", servidor, c_serv),
         ("marcações", None, None),
         ("rascunhos", f"{nr} pendente{'s' if nr != 1 else ''}" if nr else "nenhum", "aviso" if nr else "apagado"),
         ("cogito ∴", "sum", "dado"),
     ]
-    quadros = 60  # × 0,04 s
+    nome = letreiro("COGITO")
+    ln = len(nome[0])
+    quadros = 80  # × 0,04 s
     t0 = time.monotonic()
+    B = curses.A_BOLD
 
     def tecla():
         try:
@@ -841,35 +897,66 @@ def abertura(scr):
 
     for q in range(quadros + 1):
         h, w = scr.getmaxyx()
-        bx = max(0, w // 2 - 25)
-        y = h // 2 - 6
+        com_logo = h >= 24 and w >= 60
+        lb = LOGO_L + 4 if com_logo else 0
+        bx = max(0, (w - max(lb + 31, 52)) // 2)
+        y = max(0, h // 2 - (11 if com_logo else 8))
+        tx, ty = bx + lb, y + (1 if com_logo else 0)
         scr.erase()
-        for i, l in enumerate(ASCII):
-            for j, ch in enumerate(l):
-                if ch == " ":
-                    continue
-                fixa = q >= 4 + (i * 3 + j) * 1.6
-                c = ch if fixa else random.choice(ruido)
-                escrever(scr, y + i, bx + j, c, cor("sinal") | (curses.A_BOLD if fixa else curses.A_DIM))
-        p = max(0.0, min(1.0, (q - 12) / 36))
+
+        # 1) a marca: um traço de cada vez, depois o ponto acende
+        if com_logo:
+            prog = [max(0.0, min(1.0, (q - d) / 12)) for d in (2, 9, 16)]
+            tr, ce = marca(prog, q >= 28)
+            for i, l in enumerate(tr):
+                for j, ch in enumerate(l):
+                    if ch != " ":
+                        escrever(scr, y + i, bx + j, ch, cor("sinal") | B)
+            quente = q < 42 and (q // 2) % 2 == 0
+            for i, l in enumerate(ce):
+                for j, ch in enumerate(l):
+                    if ch != " ":
+                        escrever(scr, y + i, bx + j, ch, cor("texto" if quente else "sinal") | B)
+
+        # 2) o nome, como na barra lateral: AUTO espaçado, COGITO grande, 私的記録 / PRIVATE LOG
+        auto = "A   U   T   O"
+        escrever(scr, ty, tx, auto[: max(0, q - 18)], cor("texto"))
+        if q >= 22:
+            for i, linha in enumerate(nome):
+                for j, ch in enumerate(linha):
+                    if ch == " ":
+                        continue
+                    fixa = q >= 26 + j * 0.6
+                    escrever(scr, ty + 2 + i, tx + j, ch if fixa else random.choice("░▒▓"),
+                             cor("sinal") | (B if fixa else curses.A_DIM))
+        if q >= 42:
+            escrever(scr, ty + 6, tx, "私的記録", cor("apagado"))
+            escrever(scr, ty + 6, tx + 9, "/ PRIVATE LOG", cor("apagado"))
+            escrever(scr, ty + 7, tx, "━" * int(min(1.0, (q - 42) / 8) * ln), cor("sinal"))
+        if q >= 50:
+            escrever(scr, ty + 8, tx, "personal instrumentality system", cor("linha") | B)
+
+        # 3) barra e log de boot
+        py = y + (LOGO_A + 3 if com_logo else 11)
+        p = max(0.0, min(1.0, (q - 10) / 52))
         cheio = int(p * 30)
-        escrever(scr, y + 4, bx, "INICIALIZANDO", cor("apagado"))
-        escrever(scr, y + 4, bx + 14, "▮" * cheio + "▯" * (30 - cheio), cor("sinal"))
-        escrever(scr, y + 4, bx + 46, f"{int(p * 100):3d}%", cor("sinal") | curses.A_BOLD)
+        escrever(scr, py, bx, "INICIALIZANDO", cor("apagado"))
+        escrever(scr, py, bx + 14, "▮" * cheio + "▯" * (30 - cheio), cor("sinal"))
+        escrever(scr, py, bx + 46, f"{int(p * 100):3d}%", cor("sinal") | B)
         for k, (rot, val, c) in enumerate(log):
-            if q < 16 + k * 7:
+            if q < 30 + k * 6:
                 break
-            yy = y + 6 + k
+            yy = py + 2 + k
             escrever(scr, yy, bx, f"› {rot} ".ljust(24, "."), cor("apagado"))
             if val is None:
                 for n_, (g, cs) in enumerate((("@", "dado"), ("!", "aviso"), ("#", "tag"), (":", "dado"))):
-                    escrever(scr, yy, bx + 25 + n_ * 2, g, cor(cs) | curses.A_BOLD)
+                    escrever(scr, yy, bx + 25 + n_ * 2, g, cor(cs) | B)
             else:
                 escrever(scr, yy, bx + 25, val, cor(c))
-        if q >= 50:
-            escrever(scr, y + 12, bx, f"T+ {carimbo()}", cor("apagado"))
+        if q >= 66:
+            escrever(scr, py + 8, bx, f"T+ {carimbo()}", cor("apagado"))
             if (q // 3) % 2 == 0:
-                escrever(scr, y + 12, bx + 40, "PRONTO ▶", cor("dado") | curses.A_BOLD)
+                escrever(scr, py + 8, bx + 42, "PRONTO ▶", cor("dado") | B)
         scr.refresh()
         espera = t0 + (q + 1) * 0.04 - time.monotonic()
         if espera > 0:
@@ -878,38 +965,103 @@ def abertura(scr):
             break
 
 
-# ── arquivo de entradas ──────────────────────────────────────────────────────
+# ── arquivo: entradas e dias ─────────────────────────────────────────────────
+MESES_LONGOS = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO",
+                "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"]
+
+
 class Arquivo:
+    """Duas abas: DIAS (calendário corrido, dias vazios inclusos) e ENTRADAS (todas, com busca). ←/→ alternam."""
     LOTE = 100
 
-    def __init__(self, scr):
-        self.scr = scr
+    def __init__(self, scr, modo="dias"):
+        self.scr, self.modo = scr, modo
         self.q = ""
         self.itens, self.total, self.erro = [], 0, None
+        self.dias = None  # data → [entradas], carregado na aba DIAS
         self.rascunhos = []
         self.sel = 0
         self.carregar()
 
     def carregar(self, mais=False):
         self.rascunhos = listar_rascunhos()
-        params = {"limit": self.LOTE, "offset": len(self.itens) if mais else 0}
-        if self.q:
-            params["q"] = self.q
         try:
-            r = api("GET", "/api/entries?" + urllib.parse.urlencode(params))
+            if self.modo == "dias":
+                r = api("GET", "/api/entries?limit=100000")
+                self.dias = {}
+                for e in r["entries"]:
+                    self.dias.setdefault(e["date"], []).append(e)
+                self.total = r["total"]
+            else:
+                params = {"limit": self.LOTE, "offset": len(self.itens) if mais else 0}
+                if self.q:
+                    params["q"] = self.q
+                r = api("GET", "/api/entries?" + urllib.parse.urlencode(params))
+                self.itens = (self.itens if mais else []) + r["entries"]
+                self.total = r["total"]
+            self.erro = None
         except ErroAPI as e:
             self.erro = str(e)
-            if not mais:
+            if self.modo == "entradas" and not mais:
                 self.itens, self.total = [], 0
-            return
-        self.erro = None
-        self.itens = (self.itens if mais else []) + r["entries"]
-        self.total = r["total"]
 
+    def trocar(self, modo):
+        self.modo, self.sel = modo, 0
+        self.carregar()
+
+    # linhas
     def linhas(self):
-        return [("nova", None)] + [("rascunho", d) for d in self.rascunhos] + [("entrada", e) for e in self.itens]
+        if self.modo == "entradas":
+            return [("nova", None)] + [("rascunho", d) for d in self.rascunhos] + [("entrada", e) for e in self.itens]
+        if self.dias is None:
+            return []
+        hoje = date.today()
+        rasc = {d.data for d in self.rascunhos}
+        datas = [date.fromisoformat(x) for x in [*self.dias, *rasc]]
+        d, ini = max([hoje, *datas]), min([hoje - timedelta(days=30), *datas])
+        linhas, mes = [], None
+        while d >= ini:
+            if mes is None or (d.year, d.month) != (mes[0], mes[1]):
+                mes = [d.year, d.month, 0, 0]  # ano, mês, dias escritos, dias listados
+                linhas.append(("mes", mes))
+            iso = d.isoformat()
+            es = self.dias.get(iso, [])
+            mes[2] += bool(es)
+            mes[3] += 1
+            linhas.append(("dia", (iso, es, iso in rasc)))
+            d -= timedelta(days=1)
+        return linhas
+
+    def sequencia(self):
+        """Dias seguidos com entrada, contando de hoje (ou de ontem, se hoje ainda está vazio)."""
+        d, n = date.today(), 0
+        if self.dias is None:
+            return 0
+        if d.isoformat() not in self.dias:
+            d -= timedelta(days=1)
+        while d.isoformat() in self.dias:
+            n, d = n + 1, d - timedelta(days=1)
+        return n
+
+    def mover(self, delta, linhas):
+        """Anda delta linhas, pulando os cabeçalhos de mês."""
+        n = len(linhas)
+        if not n:
+            self.sel = 0
+            return
+        s = max(0, min(n - 1, self.sel + delta))
+        passo = 1 if delta >= 0 else -1
+        for _ in range(n):
+            if linhas[s][0] != "mes":
+                break
+            if not 0 <= s + passo < n:
+                passo = -passo
+            s += passo
+        self.sel = s
 
     def abrir(self, tipo, x):
+        if tipo == "dia":
+            return doc_do_dia(x[0])
         if tipo == "rascunho":
             return x, "rascunho pendente: ^S envia, ^Z não desfaz o que já estava nele"
         r = rascunho_de(id=x["id"])
@@ -921,72 +1073,134 @@ class Arquivo:
             self.erro = str(e)
             return None
 
+    # desenho
     def desenhar(self, linhas):
         scr = self.scr
         h, w = scr.getmaxyx()
         larg = max(40, min(LARGURA + 18, w - 6))
         x0 = (w - larg) // 2
+        tl = larg - 44
         scr.erase()
         curses.curs_set(0)
-        barra_topo(scr, x0, larg, f"{self.total:03d} ENTRADAS")
-        escrever(scr, 2, x0, "▌", cor("sinal"))
-        escrever(scr, 2, x0 + 2, "ARQUIVO", cor("texto") | curses.A_BOLD)
-        sub = f"// busca: {self.q}" if self.q else f"// {URL.split('//')[-1]}"
-        escrever(scr, 2, x0 + 10, sub, cor("aviso") if self.q else cor("apagado"))
+        dias = self.modo == "dias"
+        if dias and self.dias is not None:
+            barra_topo(scr, x0, larg, f"{len(self.dias):03d} DIAS ESCRITOS")
+        else:
+            barra_topo(scr, x0, larg, f"{self.total:03d} ENTRADAS")
+        # abas
+        x = x0
+        for m, rot in (("dias", "DIAS"), ("entradas", "ENTRADAS")):
+            ativo = m == self.modo
+            escrever(scr, 2, x, "▌" if ativo else " ", cor("sinal"))
+            escrever(scr, 2, x + 2, rot, cor("texto") | curses.A_BOLD if ativo else cor("linha") | curses.A_BOLD)
+            x += len(rot) + 4
+        if dias:
+            seq = self.sequencia()
+            escrever(scr, 2, x + 1, "● escrito  ◌ rascunho  · vazio", cor("apagado"))
+            if seq:
+                s = f"SEQUÊNCIA {seq} DIA{'S' if seq != 1 else ''}"
+                escrever(scr, 2, x0 + larg - len(s), s, cor("dado") | curses.A_BOLD)
+        else:
+            sub = f"// busca: {self.q}" if self.q else f"// {URL.split('//')[-1]}"
+            escrever(scr, 2, x + 1, sub, cor("aviso") if self.q else cor("apagado"))
         regua(scr, 3, x0, larg)
-        tl = larg - 44
-        cab = f"  {'ID':<6}{'DATA':<12}{'DIA':<5}{'TÍTULO':<{tl}}{'PALAVRAS':>9}{'PESSOAS':>9}"
+        if dias:
+            cab = f"     {'DATA':<12}{'DIA':<5}{'TÍTULO':<{tl + 3}}{'PALAVRAS':>9}{'PESSOAS':>9}"
+        else:
+            cab = f"  {'ID':<6}{'DATA':<12}{'DIA':<5}{'TÍTULO':<{tl}}{'PALAVRAS':>9}{'PESSOAS':>9}"
         escrever(scr, 4, x0, cab, cor("apagado"))
 
         vis_h = max(1, h - 9)
         ini = max(0, self.sel - vis_h + 1)
+        if dias and self.sel <= vis_h - 1:
+            ini = 0  # mantém o cabeçalho do mês de cima à vista
         for i, (tipo, x) in enumerate(linhas[ini: ini + vis_h]):
             j, y = ini + i, 5 + i
             foco = j == self.sel
+            if tipo == "mes":
+                ano, m, esc, tot = x
+                rot = f"━━ {MESES_LONGOS[m - 1]} {ano} "
+                fim = f" {esc:02d}/{tot:02d} DIAS"
+                escrever(scr, y, x0 + 2, rot + "━" * max(0, larg - 2 - len(rot) - len(fim)), cor("linha") | curses.A_BOLD)
+                escrever(scr, y, x0 + 2, rot.rstrip(), cor("sinal") | curses.A_BOLD)
+                escrever(scr, y, x0 + larg - len(fim), fim, cor("dado") if esc else cor("apagado"))
+                continue
             escrever(scr, y, x0, "▶ " if foco else "  ", cor("sinal") | curses.A_BOLD)
             if tipo == "nova":
                 escrever(scr, y, x0 + 2, f"+ NOVA ENTRADA · {data_longa(date.today().isoformat())}", cor("sinal") | curses.A_BOLD)
-                continue
-            if tipo == "rascunho":
-                id_, data, corpo, c = x.id, x.data, x.corpo, cor("aviso")
-                escrever(scr, y, x0 + 2, "◌ RASC", c | curses.A_BOLD)
-                pessoas = len(entidades(x.linhas)["pessoa"])
+            elif tipo == "dia":
+                self.linha_dia(y, x0, larg, tl, x, foco)
             else:
-                id_, data, corpo, c = x["id"], x["date"], x["body"], cor("apagado")
-                escrever(scr, y, x0 + 2, f"{id_:04d}", cor("linha") | curses.A_BOLD)
-                pessoas = len(x.get("people", []))
-            d = date.fromisoformat(data)
-            escrever(scr, y, x0 + 8, f"{d:%Y.%m.%d}", cor("texto") if foco else c)
-            escrever(scr, y, x0 + 20, DIAS[d.weekday()], cor("sinal") if d.weekday() >= 5 else cor("apagado"))
-            t, cabec = titulo_de(corpo)
-            t = (t or "(vazia)")[: tl - 2]
-            attr = cor("texto") | (curses.A_BOLD if cabec or foco else 0)
-            escrever(scr, y, x0 + 25, t, attr if cabec or foco else cor("apagado"))
-            fim = f"{len(corpo.split()):>9}{('@' + str(pessoas)) if pessoas else '·':>9}"
-            escrever(scr, y, x0 + larg - len(fim), fim, cor("sinal") if foco else cor("apagado"))
+                self.linha_entrada(y, x0, larg, tl, tipo, x, foco)
 
-        if not self.itens and not self.erro:
-            escrever(scr, 7 + len(self.rascunhos), x0 + 2, "nada encontrado" if self.q else "nenhuma entrada ainda", cor("apagado"))
+        if not linhas[1:] and not self.erro:
+            escrever(scr, 7, x0 + 2, "nada encontrado" if self.q else "nenhuma entrada ainda", cor("apagado"))
         regua(scr, h - 3, x0, larg)
         if self.erro:
             escrever(scr, h - 2, x0, f"✕ {self.erro}  ·  R tenta de novo", cor("erro") | curses.A_BOLD)
         else:
-            pares = [("↑↓", "navegar"), ("⏎", "abrir"), ("N", "nova"), ("D", "nova em outra data"), ("/", "buscar")]
-            if self.q:
+            pares = [("↑↓", "navegar"), ("⏎", "abrir"), ("←→", "dias/entradas"),
+                     ("N", "nova"), ("D", "outra data"), ("/", "buscar")]
+            if self.q and not dias:
                 pares.append(("ESC", "limpar busca"))
             if any(t == "rascunho" for t, _ in linhas):
-                pares.append(("X", "descartar rascunho"))
+                pares.append(("X", "descartar"))
             pares += [("R", "recarregar"), ("Q", "sair")]
             teclas(scr, h - 2, x0, pares)
         scr.refresh()
+
+    def linha_dia(self, y, x0, larg, tl, dia, foco):
+        iso, es, rasc = dia
+        d = date.fromisoformat(iso)
+        hoje = iso == date.today().isoformat()
+        if es:
+            marca, c = (f"●{len(es)}" if len(es) > 1 else "●"), cor("dado") | curses.A_BOLD
+        elif rasc:
+            marca, c = "◌", cor("aviso") | curses.A_BOLD
+        else:
+            marca, c = "·", cor("linha") | curses.A_BOLD
+        escrever(scr := self.scr, y, x0 + 2, marca, c)
+        escrever(scr, y, x0 + 5, f"{d:%Y.%m.%d}",
+                 cor("sinal") | curses.A_BOLD if hoje else cor("texto") if es or foco else cor("apagado"))
+        escrever(scr, y, x0 + 17, DIAS[d.weekday()], cor("sinal") if d.weekday() >= 5 else cor("apagado"))
+        if es:
+            e = max(es, key=lambda e: e["id"])
+            t, cabec = titulo_de(e["body"])
+            escrever(scr, y, x0 + 22, (t or "(vazia)")[: tl + 1], cor("texto") | (curses.A_BOLD if cabec or foco else 0))
+            pessoas = len({p["key"] for e_ in es for p in e_.get("people", [])})
+            fim = f"{sum(len(e_['body'].split()) for e_ in es):>9}{('@' + str(pessoas)) if pessoas else '·':>9}"
+            escrever(scr, y, x0 + larg - len(fim), fim, cor("sinal") if foco else cor("apagado"))
+        else:
+            vazio = "rascunho pendente" if rasc else ("hoje · ainda em branco" if hoje else "—")
+            escrever(scr, y, x0 + 22, vazio, cor("aviso") if rasc else cor("apagado") if foco or hoje else cor("linha"))
+
+    def linha_entrada(self, y, x0, larg, tl, tipo, x, foco):
+        scr = self.scr
+        if tipo == "rascunho":
+            data, corpo, c = x.data, x.corpo, cor("aviso")
+            escrever(scr, y, x0 + 2, "◌ RASC", c | curses.A_BOLD)
+            pessoas = len(entidades(x.linhas)["pessoa"])
+        else:
+            data, corpo, c = x["date"], x["body"], cor("apagado")
+            escrever(scr, y, x0 + 2, f"{x['id']:04d}", cor("linha") | curses.A_BOLD)
+            pessoas = len(x.get("people", []))
+        d = date.fromisoformat(data)
+        escrever(scr, y, x0 + 8, f"{d:%Y.%m.%d}", cor("texto") if foco else c)
+        escrever(scr, y, x0 + 20, DIAS[d.weekday()], cor("sinal") if d.weekday() >= 5 else cor("apagado"))
+        t, cabec = titulo_de(corpo)
+        t = (t or "(vazia)")[: tl - 2]
+        escrever(scr, y, x0 + 25, t, cor("texto") | curses.A_BOLD if cabec or foco else cor("apagado"))
+        fim = f"{len(corpo.split()):>9}{('@' + str(pessoas)) if pessoas else '·':>9}"
+        escrever(scr, y, x0 + larg - len(fim), fim, cor("sinal") if foco else cor("apagado"))
 
     def rodar(self):
         """Devolve (Doc, aviso) para abrir, ou None para sair."""
         scr = self.scr
         while True:
             linhas = self.linhas()
-            self.sel = max(0, min(self.sel, len(linhas) - 1))
-            if self.sel >= len(linhas) - 10 and len(self.itens) < self.total and not self.erro:
+            self.mover(0, linhas)
+            if (self.modo == "entradas" and self.sel >= len(linhas) - 10
+                    and len(self.itens) < self.total and not self.erro):
                 self.carregar(mais=True)
                 linhas = self.linhas()
             self.desenhar(linhas)
@@ -995,32 +1209,40 @@ class Arquivo:
                 k = scr.get_wch()
             except curses.error:
                 continue
-            tipo, x = linhas[self.sel]
+            tipo, x = linhas[self.sel] if linhas else (None, None)
             pag = max(1, scr.getmaxyx()[0] - 10)
             if k in ("q", "Q", "\x11", "\x03"):
                 return None
             elif k == "\x1b":
-                if not self.q:
+                if not self.q or self.modo == "dias":
                     return None
                 self.q, self.sel = "", 0
                 self.carregar()
+            elif k in (curses.KEY_LEFT, curses.KEY_RIGHT, "h", "l", "1", "2", "\t", curses.KEY_BTAB):
+                alvo = {curses.KEY_LEFT: "dias", "h": "dias", "1": "dias",
+                        curses.KEY_RIGHT: "entradas", "l": "entradas", "2": "entradas"}.get(
+                    k, "entradas" if self.modo == "dias" else "dias")
+                if alvo != self.modo:
+                    self.trocar(alvo)
             elif k in (curses.KEY_UP, "k"):
-                self.sel -= 1
+                self.mover(-1, linhas)
             elif k in (curses.KEY_DOWN, "j"):
-                self.sel += 1
+                self.mover(1, linhas)
             elif k == curses.KEY_PPAGE:
-                self.sel -= pag
+                self.mover(-pag, linhas)
             elif k == curses.KEY_NPAGE:
-                self.sel += pag
+                self.mover(pag, linhas)
             elif k == curses.KEY_HOME:
                 self.sel = 0
+            elif k == curses.KEY_END:
+                self.sel = len(linhas) - 1
             elif k in ("r", "R"):
                 self.carregar()
             elif k == "/":
                 q = perguntar(scr, "buscar", self.q)
                 if q is not None:
-                    self.q, self.sel = q, 0
-                    self.carregar()
+                    self.q = q
+                    self.trocar("entradas")
             elif k in ("n", "N") or (k in ("\n", "\r", curses.KEY_ENTER) and tipo == "nova"):
                 hoje = date.today().isoformat()
                 return rascunho_de(data=hoje) or Doc(hoje), ""
@@ -1035,25 +1257,25 @@ class Arquivo:
                 if (perguntar(scr, "descartar este rascunho? s/n") or "").lower().startswith("s"):
                     x.descartar_rascunho()
                     self.carregar()
-            elif k in ("\n", "\r", curses.KEY_ENTER):
+            elif k in ("\n", "\r", curses.KEY_ENTER) and tipo in ("dia", "rascunho", "entrada"):
                 r = self.abrir(tipo, x)
                 if r:
                     return r
 
 
-def principal(scr, alvo):
+def principal(scr, alvo, modo, rapido):
     curses.raw()  # ^S ^Q ^Z ^O chegam ao editor
     scr.keypad(True)
     iniciar_cores()
-    arq = None
-    if alvo == "arquivo":
+    if not rapido:
         abertura(scr)
-        acao = "arquivo"
-    else:
-        acao = Editor(scr, *doc_do_dia(alvo)).rodar()
-    while acao == "arquivo":
+    arq = None
+    acao = modo or Editor(scr, *doc_do_dia(alvo)).rodar()
+    while acao in ("dias", "entradas"):
         if arq is None:
-            arq = Arquivo(scr)
+            arq = Arquivo(scr, acao)
+        elif arq.modo != acao:
+            arq.trocar(acao)
         else:
             arq.carregar()
         r = arq.rodar()
@@ -1064,17 +1286,25 @@ def principal(scr, alvo):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if args and args[0] in ("-h", "--help"):
+    if any(a in ("-h", "--help") for a in args):
         print(__doc__)
         sys.exit()
-    if args and args[0] in ("-a", "--arquivo", "arquivo"):
-        alvo = "arquivo"
+    rapido = bool(os.environ.get("AUTOCOGITO_RAPIDO"))
+    for f in ("-q", "--rapido"):
+        while f in args:
+            args.remove(f)
+            rapido = True
+    alvo, modo = None, None
+    if args and args[0] in ("-a", "--arquivo", "arquivo", "-e", "entradas"):
+        modo = "entradas"
+    elif args and args[0] in ("-d", "--dias", "dias"):
+        modo = "dias"
     else:
         alvo = ler_data(" ".join(args)) if args else date.today().isoformat()
         if not alvo:
             sys.exit(f"cogito: data não entendida: {' '.join(args)}  (AAAA-MM-DD, DD/MM, ontem, -3)")
     try:
-        curses.wrapper(principal, alvo)
+        curses.wrapper(principal, alvo, modo, rapido)
     except KeyboardInterrupt:
         pass
     for d in listar_rascunhos():
