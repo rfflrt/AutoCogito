@@ -11,7 +11,7 @@ Uso:
   cogito -a            lista as entradas, com busca
   -q                   pula a animação de abertura (ou AUTOCOGITO_RAPIDO=1)
 
-No editor: ^S grava · ^D muda a data · ^O lista de dias · ^E lista de entradas · ^Z/^Y desfaz/refaz · ^Q sai.
+No editor: ^S grava · ^D muda a data · ^P ajusta as métricas com as setas · ^O lista de dias · ^E lista de entradas · ^Z/^Y desfaz/refaz · ^Q sai.
 Grava sozinho a cada pausa. Se o servidor não responder, o texto fica num
 rascunho em ~/.local/share/autocogito/rascunhos e é reenviado quando você
 abrir a entrada de novo.
@@ -239,6 +239,45 @@ DEFS = {}  # key → definição do site (/api/metrics): label, unit, type, min,
 OITAVOS = "▏▎▍▌▋▊▉"
 PAINEL = 34       # largura do painel de métricas do editor
 DIAS_FAISCA = 7   # dias na faísca de cada métrica
+
+
+def passo(key):
+    """O mesmo passo dos botões do site: 500 passos, meia hora para horas, 1 no resto."""
+    if key == "steps":
+        return 500
+    return 0.5 if DEFS.get(key, {}).get("unit") == "h" else 1
+
+
+def descrever_escala(key, lo, hi):
+    d = DEFS.get(key, {})
+    unid = d.get("unit", "")
+    unid = "" if unid.startswith("/") else unid
+    f = lambda v: f"{v:.0f}" if float(v).is_integer() else f"{v:g}"
+    partes = [f"escala {f(d['min']) if d.get('min') is not None else f(lo)}–{f(d['max']) if d.get('max') is not None else '∞'}{unid}"]
+    if d.get("target") is not None:
+        partes.append(f"meta {'≥' if d.get('higher_is_better', 1) else '≤'}{f(d['target'])}")
+    partes.append(f"±{f(passo(key))}")
+    return " · ".join(partes)
+
+
+def definir_metrica(corpo, key, valor):
+    """Espelho de setMetric (lib/parser.ts): troca a última ocorrência, acrescenta na linha de métricas do fim, ou apaga."""
+    existentes = [(s, e) for tipo, s, e, bruto in tokens(corpo) if tipo == "metrica" and bruto.split(":", 1)[0] == key]
+    if valor is None:
+        for s, e in reversed(existentes):
+            corpo = corpo[:s] + corpo[e:]
+        return re.sub(r"[ \t]+$", "", re.sub(r"[ \t]{2,}", " ", corpo), flags=re.M)
+    v = f"{valor:.0f}" if float(valor).is_integer() else f"{valor:.2f}".rstrip("0").rstrip(".")
+    tok = f"{key}:{v}"
+    if existentes:
+        s, e = existentes[-1]
+        return corpo[:s] + tok + corpo[e:]
+    aparado = corpo.rstrip()
+    if not aparado:
+        return tok
+    ultima = aparado.split("\n")[-1]
+    so_dados = ultima and any(True for _ in tokens(ultima)) and TOKEN.sub("", ultima).strip() == ""
+    return f"{aparado} {tok}" if so_dados else f"{aparado}\n\n{tok}"
 
 
 def metrica_principal():
@@ -570,6 +609,8 @@ class Editor:
         self.aviso, self.t_aviso, self.c_aviso = "", 0.0, "dado"
         self.batidas = []  # instantes em que uma palavra foi concluída
         self.hist_data, self.hist = None, {}
+        self.foco_painel, self.sel_met, self.lista_painel = False, None, []
+        self.com_painel = False
         if aviso:
             self.avisar(aviso, "aviso")
 
@@ -666,6 +707,14 @@ class Editor:
     def tecla(self, k):
         L = self.L
         vis, ini = self.visuais()
+        if k == "\x10":                            # ^P
+            if not self.com_painel:
+                self.avisar("o painel de métricas precisa de uma janela com 98 colunas ou mais", "aviso")
+            else:
+                self.foco_painel = not self.foco_painel
+            return None
+        if self.foco_painel and k not in ("\x11", "\x03", "\x0f", "\x05", "\x13", "\x04", "\x1a", "\x19"):
+            return self.tecla_painel(k)
         if isinstance(k, str):
             if k in ("\x11", "\x03"):          # ^Q ^C
                 return "sair"
@@ -832,33 +881,46 @@ class Editor:
         self.hist = {dia: metricas_do_dia(v) for dia, v in por_dia.items()}
         return self.hist
 
+    def chaves_painel(self, atual):
+        """Métricas do painel: as fixadas no site (na ordem de lá) e as numéricas que o texto usa."""
+        fixas = sorted((k for k, m in DEFS.items() if m.get("pinned") and m.get("type") != "text"),
+                       key=lambda k: DEFS[k].get("sort", 0))
+        usadas = [k for k, v in atual.items() if k not in fixas and not isinstance(v, str)]
+        return fixas + usadas
+
     def painel(self, px, y0, altura):
-        """Painel de métricas: barra ou contagem, valor e a faísca dos últimos dias (hoje é o último ponto)."""
+        """Painel de métricas: barra ou contagem, valor e a faísca dos últimos dias (a entrada é o último ponto)."""
         scr = self.scr
         atual = metricas(self.L)
         hist = self.historico()
         dias = [(date.fromisoformat(self.doc.data) - timedelta(days=i)).isoformat() for i in range(DIAS_FAISCA - 1, -1, -1)]
-        fixas = sorted((k for k, m in DEFS.items() if m.get("pinned")), key=lambda k: DEFS[k].get("sort", 0))
-        usadas = [k for k in atual if k not in fixas]
-        numericas = [k for k in fixas + usadas if not isinstance(atual.get(k), str) and DEFS.get(k, {}).get("type") != "text"]
-        textos = [k for k in usadas if isinstance(atual[k], str)]
+        chaves = self.chaves_painel(atual)
+        self.lista_painel = chaves
+        if self.foco_painel and self.sel_met not in chaves:
+            self.sel_met = chaves[0] if chaves else None
+        textos = [k for k, v in atual.items() if isinstance(v, str)]
 
-        escrever(scr, y0, px, "MÉTRICAS", cor("texto") | curses.A_BOLD)
+        if self.foco_painel:
+            escrever(scr, y0, px, "▌MÉTRICAS", cor("sinal") | curses.A_BOLD)
+            escrever(scr, y0, px + 10, "ajustando", cor("aviso"))
+        else:
+            escrever(scr, y0, px, "MÉTRICAS", cor("texto") | curses.A_BOLD)
+            escrever(scr, y0, px + 9, "^P ajusta", cor("linha") | curses.A_BOLD)
         rot = f"{DIAS_FAISCA} DIAS ▸"
         escrever(scr, y0, px + PAINEL - len(rot), rot, cor("apagado"))
-        y, faltam = y0 + 2, []
-        for k in numericas:
-            if y >= y0 + altura - 2:
+        y = y0 + 2
+        for k in chaves:
+            if y >= y0 + altura - 1:
                 break
             v = atual.get(k)
             serie = [v if dia == self.doc.data and v is not None else hist.get(dia, {}).get(k) for dia in dias]
-            if v is None and all(x is None for x in serie):
-                faltam.append(k)
-                continue
             lo, hi = escala(k, [x for x in serie if x is not None])
+            sel = self.foco_painel and k == self.sel_met
             rotulo = (DEFS.get(k, {}).get("label") or k).lower()
-            nome = rotulo if len(rotulo) <= 9 else k[:9]
-            escrever(scr, y, px, nome, cor("texto") if v is not None else cor("apagado"))
+            nome = rotulo if len(rotulo) <= 8 else k[:8]
+            if sel:
+                escrever(scr, y, px - 2, "▶", cor("sinal") | curses.A_BOLD)
+            escrever(scr, y, px, nome, cor("sinal") | curses.A_BOLD if sel else cor("texto") if v is not None else cor("apagado"))
             c = desenhar_barra(scr, y, px + 10, k, v, lo, hi, 10)
             val = fmt_valor(k, v) if v is not None else "—"
             escrever(scr, y, px + 21, val.rjust(5)[:6], cor(c) | curses.A_BOLD if v is not None else cor("linha"))
@@ -866,23 +928,94 @@ class Editor:
             escrever(scr, y, px + PAINEL - len(f), f[:-1], cor("apagado"))
             escrever(scr, y, px + PAINEL - 1, f[-1], cor(c) | curses.A_BOLD if v is not None else cor("linha"))
             y += 1
+            if sel:  # a escala da métrica escolhida
+                escrever(scr, y, px + 1, descrever_escala(k, lo, hi)[: PAINEL - 1], cor("aviso"))
+                y += 1
         for k in textos:
-            if y >= y0 + altura - 2:
+            if y >= y0 + altura - 1:
                 break
             escrever(scr, y, px, k[:9], cor("texto"))
             escrever(scr, y, px + 10, str(atual[k])[: PAINEL - 10], cor("dado"))
             y += 1
-        sem = [k for k in fixas if k not in atual]
-        if sem and y + 1 < y0 + altura:
-            dica = "falta: " + "  ".join(f"{k}:" for k in sem)
-            escrever(scr, y + 1, px, dica[:PAINEL], cor("apagado"))
-        elif not numericas and not textos:
+        if not chaves and not textos:
             escrever(scr, y0 + 2, px, "escreva mood:7 sleep:8h…", cor("linha") | curses.A_BOLD)
+
+    # ajuste de métricas pelo painel
+    def mudar_metrica(self, k, v):
+        corpo = "\n".join(self.L)
+        novo = definir_metrica(corpo, k, v)
+        if novo == corpo:
+            return
+        self.marcar(f"metrica:{k}")
+        self.doc.linhas[:] = novo.split("\n")
+        self.cy = min(self.cy, len(self.L) - 1)
+        self.cx = min(self.cx, len(self.L[self.cy]))
+
+    def ajustar(self, k, sentido):
+        atual = metricas(self.L).get(k)
+        d = DEFS.get(k, {})
+        lo, hi = d.get("min"), d.get("max")
+        if atual is None or isinstance(atual, str):
+            # primeiro toque: parte da meta, do último valor conhecido, ou do meio da escala
+            ultimos = [m[k] for _, m in sorted(self.historico().items()) if k in m]
+            base = d.get("target")
+            if base is None and ultimos:
+                base = ultimos[-1]
+            if base is None:
+                base = round((lo + hi) / 2) if lo is not None and hi is not None else (lo or 0)
+            v = base
+        else:
+            v = atual + sentido * passo(k)
+        if lo is not None:
+            v = max(lo, v)
+        if hi is not None:
+            v = min(hi, v)
+        self.mudar_metrica(k, round(v, 2))
+
+    def tecla_painel(self, k):
+        ks = self.lista_painel
+        if not ks:
+            self.foco_painel = False
+            return
+        i = ks.index(self.sel_met) if self.sel_met in ks else 0
+        m = ks[i]
+        d = DEFS.get(m, {})
+        if k in (curses.KEY_UP, "k"):
+            i = max(0, i - 1)
+        elif k in (curses.KEY_DOWN, "j"):
+            i = min(len(ks) - 1, i + 1)
+        elif k in (curses.KEY_LEFT, "h", "-"):
+            self.ajustar(m, -1)
+        elif k in (curses.KEY_RIGHT, "l", "+", "="):
+            self.ajustar(m, +1)
+        elif k in (curses.KEY_PPAGE, curses.KEY_NPAGE):
+            for _ in range(5):
+                self.ajustar(m, 1 if k == curses.KEY_NPAGE else -1)
+        elif k in ("\x7f", "\b", curses.KEY_BACKSPACE, curses.KEY_DC):
+            self.mudar_metrica(m, None)
+        elif isinstance(k, str) and k.isdigit() and contagem(m):
+            n = int(k) or 10
+            if n <= d["max"] and (d.get("min") is None or n >= d["min"]):
+                self.mudar_metrica(m, n)
+        elif k in ("\n", "\r", curses.KEY_ENTER) or (isinstance(k, str) and k.isdigit()):
+            s = perguntar(self.scr, f"{m} ({descrever_escala(m, *escala(m, []))})", k if isinstance(k, str) and k.isdigit() else "")
+            if s:
+                try:
+                    v = float(s.replace(",", "."))
+                except ValueError:
+                    self.avisar(f"número não entendido: {s}", "erro")
+                else:
+                    self.mudar_metrica(m, v)
+        elif k in ("\x1b", "\x10", "\t"):
+            self.foco_painel = False
+        self.sel_met = ks[i]
 
     def desenhar(self):
         scr = self.scr
         h, w = scr.getmaxyx()
-        com_painel = w >= 7 + 50 + 3 + PAINEL + 4
+        com_painel = self.com_painel = w >= 7 + 50 + 3 + PAINEL + 4
+        if not com_painel:
+            self.foco_painel = False
         if com_painel:
             self.larg = larg = max(50, min(LARGURA, w - 7 - 3 - PAINEL - 6))
             hl = 7 + larg + 3 + PAINEL
@@ -964,11 +1097,18 @@ class Editor:
 
         if self.aviso and time.monotonic() - self.t_aviso < 5:
             escrever(scr, h - 1, hx, self.aviso, cor(self.c_aviso))
+        elif self.foco_painel:
+            teclas(scr, h - 1, hx, (("↑↓", "métrica"), ("←→", "ajustar"), ("0-9", "nota"), ("⏎", "digitar"),
+                                    ("⌫", "apagar"), ("^Z", "desfazer"), ("ESC", "voltar ao texto")))
         else:
             teclas(scr, h - 1, hx, (("^S", "gravar"), ("^D", "data"), ("^O", "dias"), ("^E", "entradas"),
-                                    ("^Z ^Y", "desfaz/refaz"), ("^Q", "sair")))
+                                    ("^Z ^Y", "desfaz/refaz"), ("^Q", "sair")) + ((("^P", "métricas"),) if com_painel else ()))
 
         li, s, e = vis[r]
+        if self.foco_painel:
+            curses.curs_set(0)
+            scr.refresh()
+            return
         try:
             curses.curs_set(1)
             scr.move(y0 + r - self.topo, x0 + self.cx - s)

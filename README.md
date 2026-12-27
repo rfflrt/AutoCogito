@@ -167,6 +167,9 @@ In the editor: `^S` save · `^D` change date · `^O` day list · `^E` entry list
 On a terminal at least 98 columns wide the editor shows a METRICS panel beside the text: ratings as a tally
 (`▰▰▰▰▰▱▱▱▱▱`), numbers as a bar with the target marked `┊`, the last 7 days as a sparkline, coloured green,
 yellow or red against the target and direction you set in Settings, and pinned metrics you haven't written yet.
+`^P` focuses the panel: `↑`/`↓` pick a metric (its scale, target and step show under it), `←`/`→` step it,
+`0`–`9` set a rating (`0` = 10), `⏎` types a value, `⌫` clears it, `ESC` returns to the text. Changes are written
+into the text the same way the site's controls do (replace the last `key:value`, or append to the trailing data line).
 The day list shows the first pinned metric per day and its monthly average.
 
 It saves on every pause. If the server is down, or the entry was changed on the site in the meantime,
