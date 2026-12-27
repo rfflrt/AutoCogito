@@ -148,3 +148,21 @@ Key files: `lib/parser.ts` (token syntax), `lib/repo.ts` (all queries), `lib/ins
 | `npm run build && npm start` | production build              |
 
 Set `DIARY_DB=/path/to/file.db` to use any other database file.
+
+## Terminal client
+
+`scripts/autocogito-tui.py` is a curses writing terminal for the diary (Python 3 standard library only).
+It talks to the running server through the same `/api/entries` API the site uses.
+
+```sh
+alias cogito="python3 ~/diary/scripts/autocogito-tui.py"
+cogito            # today's entry (or a new one)
+cogito ontem      # another day: YYYY-MM-DD, DD/MM, ontem, -3, +1
+cogito -a         # archive: browse, search, open
+```
+
+In the editor: `^S` save · `^D` change date · `^O` archive · `^Z`/`^Y` undo/redo · `^Q` quit.
+It saves on every pause. If the server is down, or the entry was changed on the site in the meantime,
+the text goes to a draft in `~/.local/share/autocogito/rascunhos/` instead of overwriting anything;
+reopening the day resends it, and `^S` a second time resolves a conflict by overwriting.
+Set `AUTOCOGITO_URL` to point it at another address.
