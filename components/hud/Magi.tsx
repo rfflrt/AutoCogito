@@ -1,10 +1,11 @@
 import type { MagiResult, MagiSystem, Verdict } from "@/lib/magi";
+import Link from "next/link";
 import { fmtNum } from "./viz";
 import { Panel } from "./Panel";
 import { MagiLinks } from "./MagiLinks";
 
 /** Verdicts as the SCHISM would stamp them. */
-const STATE: Record<Verdict, { color: string; word: string; kanji: string; vote: string }> = {
+export const STATE: Record<Verdict, { color: string; word: string; kanji: string; vote: string }> = {
   nominal: { color: "#c5e09b", word: "Nominal", kanji: "承認", vote: "Approve" },
   watch: { color: "#f0c050", word: "Watch", kanji: "保留", vote: "Hold" },
   alert: { color: "#ff3b3b", word: "Alert", kanji: "否決", vote: "Reject" },
@@ -12,7 +13,7 @@ const STATE: Record<Verdict, { color: string; word: string; kanji: string; vote:
 };
 
 /** Each life system runs on one of the three cores, each named for a philosopher. */
-const CORE: Record<MagiSystem["id"], { name: string; n: number }> = {
+export const CORE: Record<MagiSystem["id"], { name: string; n: number }> = {
   mind: { name: "LAND", n: 1 },
   bonds: { name: "FISHER", n: 2 },
   body: { name: "HARAWAY", n: 3 },
@@ -88,7 +89,7 @@ export function Magi({ data, n = 1 }: { data: MagiResult; n?: number }) {
   const tagGlow = { boxShadow: "0 0 10px -2px rgb(255 106 61 / 0.6)" };
 
   return (
-    <Panel n={n} title="SCHISM — tri-core assessment" right="7d vs 30d baseline" bodyClass="p-4">
+    <Panel n={n} title="SCHISM — tri-core assessment" right={<><span>7d vs 30d baseline</span><Link href="/schism" className="hud-link">All triggers →</Link></>} bodyClass="p-4">
       <div className="relative grid gap-4 lg:block lg:h-[560px]">
         {/* 提訴 / submission, top left */}
         <div className="sys hidden text-[10px] leading-[1.7] text-ink-2 lg:absolute lg:left-0 lg:top-0 lg:block">

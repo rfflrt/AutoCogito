@@ -11,6 +11,7 @@ import { addDays, fmtDate, parseYmd, today } from "@/lib/dates";
 import { entryTime, entryTitle, firstPara } from "@/lib/entryText";
 import { entriesOnDate, habitLogs, habitNames, metricDefs, metricSeries, onThisDay, randomMemory, streaks, totals } from "@/lib/repo";
 import { computeMagi } from "@/lib/magi";
+import { saveSchism } from "@/lib/schism";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export default async function Dashboard() {
   const st = streaks();
   const todays = entriesOnDate(t);
   const magi = computeMagi();
+  saveSchism(magi); // keep the widget's locked-time verdicts current
   const defs = new Map(metricDefs().map((d) => [d.key, d]));
   const strips: Strip[] = MONITOR_KEYS.filter((k) => defs.has(k))
     .map((k) => {

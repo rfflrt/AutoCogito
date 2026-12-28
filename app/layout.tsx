@@ -5,7 +5,10 @@ import { Sidebar } from "@/components/hud/Sidebar";
 import { TopBar } from "@/components/hud/TopBar";
 import { CommandPalette } from "@/components/hud/CommandPalette";
 import { Shortcuts } from "@/components/hud/Shortcuts";
+import { cookies } from "next/headers";
+import { LockWatch } from "@/components/hud/Lock";
 import { totals } from "@/lib/repo";
+import { SESSION_COOKIE, checkSession } from "@/lib/session";
 
 const barlowCond = Barlow_Condensed({ variable: "--font-barlow-cond", subsets: ["latin"], weight: ["500", "600", "700", "800"] });
 const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500", "600"] });
@@ -17,7 +20,15 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // without a session only the unlock screen gets here: no shell, and nothing read from the diary
+  if (!checkSession((await cookies()).get(SESSION_COOKIE)?.value)) {
+    return (
+      <html lang="en" className={`${barlowCond.variable} ${plexMono.variable}`}>
+        <body className="antialiased">{children}</body>
+      </html>
+    );
+  }
   const tot = totals();
   return (
     <html lang="en" className={`${barlowCond.variable} ${plexMono.variable}`}>
@@ -39,6 +50,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         </div>
         <CommandPalette />
         <Shortcuts />
+        <LockWatch />
       </body>
     </html>
   );

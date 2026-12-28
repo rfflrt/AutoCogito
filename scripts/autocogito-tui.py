@@ -18,15 +18,24 @@ Grava sozinho a cada pausa. Se o servidor não responder, o texto fica num
 rascunho em ~/.local/share/autocogito/rascunhos e é reenviado quando você
 abrir a entrada de novo.
 
+O diário é cifrado: cada execução pede a senha (a mesma do site) e abre uma
+sessão própria, encerrada ao sair. Os rascunhos também ficam cifrados com
+ela. Sem servidor, a senha é conferida com a do último desbloqueio.
+
 Sem dependências: só Python 3 e curses.
 """
 import curses
+import base64
 import difflib
+import getpass
+import hashlib
+import hmac
 import json
 import locale
 import math
 import os
 import re
+import secrets
 import sys
 import time
 import urllib.error
@@ -40,7 +49,9 @@ os.environ.setdefault("ESCDELAY", "25")
 
 URL = os.environ.get("AUTOCOGITO_URL", "http://127.0.0.1:2077").rstrip("/")
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config").expanduser() / "autocogito" / "cogito.json"
-RASCUNHOS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share").expanduser() / "autocogito" / "rascunhos"
+DADOS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share").expanduser() / "autocogito"
+RASCUNHOS = DADOS / "rascunhos"
+CHAVE = DADOS / "chave.json"  # sal e verificador da senha, para cifrar rascunhos e conferir a senha sem servidor
 LARGURA = 68  # colunas de texto
 
 # paleta do site (app/globals.css)
@@ -217,10 +228,15 @@ class ErroAPI(Exception):
 _abridor = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost nunca passa por proxy
 
 
-def api(metodo, caminho, dados=None, timeout=5):
+SESSAO = {"token": None, "senha": None}  # token desta execução; a senha fica na memória para renovar a sessão
+
+
+def _pedir(metodo, caminho, dados, timeout):
     corpo = json.dumps(dados).encode() if dados is not None else None
-    req = urllib.request.Request(URL + caminho, data=corpo, method=metodo,
-                                 headers={"Content-Type": "application/json", "Accept": "application/json"})
+    cab = {"Content-Type": "application/json", "Accept": "application/json"}
+    if SESSAO["token"]:
+        cab["Authorization"] = "Bearer " + SESSAO["token"]
+    req = urllib.request.Request(URL + caminho, data=corpo, method=metodo, headers=cab)
     try:
         with _abridor.open(req, timeout=timeout) as r:
             return json.loads(r.read() or b"null")
@@ -232,6 +248,140 @@ def api(metodo, caminho, dados=None, timeout=5):
         raise ErroAPI(f"{e.code} {msg}", e.code) from None
     except (urllib.error.URLError, OSError, ValueError):
         raise ErroAPI(f"sem conexão com {URL}") from None
+
+
+def api(metodo, caminho, dados=None, timeout=5):
+    try:
+        return _pedir(metodo, caminho, dados, timeout)
+    except ErroAPI as e:
+        # sessão vencida (2 h parado, ou o servidor reiniciou): abre outra com a mesma senha e tenta de novo
+        if e.status != 401 or caminho.startswith("/api/auth") or not SESSAO["senha"]:
+            raise
+        SESSAO["token"] = _pedir("POST", "/api/auth/unlock", {"password": SESSAO["senha"], "client": "tui"}, 10)["token"]
+        return _pedir(metodo, caminho, dados, timeout)
+
+
+# ── senha e cifra ────────────────────────────────────────────────────────────
+# Os rascunhos são cifrados só com a biblioteca padrão: chave por scrypt (sal em CHAVE),
+# fluxo HMAC-SHA256 em modo contador e autenticação HMAC-SHA256 (cifra-depois-autentica).
+_CHAVE = {"sal": None, "k": None}
+
+
+def _derivar(senha, sal):
+    return hashlib.scrypt(senha.encode("utf-8"), salt=sal, n=2 ** 15, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=32)
+
+
+def _subchaves(k):
+    return hmac.new(k, b"cogito/cifra", hashlib.sha256).digest(), hmac.new(k, b"cogito/mac", hashlib.sha256).digest()
+
+
+def _fluxo(kc, nonce, n):
+    blocos = (hmac.new(kc, nonce + i.to_bytes(8, "big"), hashlib.sha256).digest() for i in range((n + 31) // 32))
+    return b"".join(blocos)[:n]
+
+
+def _verificador(k):
+    return hmac.new(k, b"cogito/verificador", hashlib.sha256).hexdigest()
+
+
+def cifrar(texto):
+    kc, km = _subchaves(_CHAVE["k"])
+    nonce = secrets.token_bytes(16)
+    claro = texto.encode("utf-8")
+    ct = bytes(a ^ b for a, b in zip(claro, _fluxo(kc, nonce, len(claro))))
+    tag = hmac.new(km, nonce + ct, hashlib.sha256).hexdigest()
+    return {"v": 1, "sal": _CHAVE["sal"].hex(), "nonce": nonce.hex(), "ct": base64.b64encode(ct).decode(), "tag": tag}
+
+
+def decifrar(j):
+    """Texto de um rascunho cifrado; ValueError se for de outra senha ou estiver adulterado."""
+    if j.get("sal") != _CHAVE["sal"].hex():
+        raise ValueError("rascunho cifrado com outra senha")
+    kc, km = _subchaves(_CHAVE["k"])
+    nonce, ct = bytes.fromhex(j["nonce"]), base64.b64decode(j["ct"])
+    if not hmac.compare_digest(hmac.new(km, nonce + ct, hashlib.sha256).hexdigest(), j["tag"]):
+        raise ValueError("rascunho adulterado ou de outra senha")
+    return bytes(a ^ b for a, b in zip(ct, _fluxo(kc, nonce, len(ct)))).decode("utf-8")
+
+
+def _ler_chave():
+    try:
+        j = json.loads(CHAVE.read_text(encoding="utf-8"))
+        return bytes.fromhex(j["sal"]), j["verificador"]
+    except (OSError, ValueError, KeyError):
+        return None, None
+
+
+def _usar_senha(senha, conferida):
+    """Prepara a chave dos rascunhos. `conferida`: o servidor aceitou a senha agora.
+    Devolve False se não der para confiar nela (sem servidor, e diferente da do último desbloqueio)."""
+    sal, verif = _ler_chave()
+    if sal is not None:
+        k = _derivar(senha, sal)
+        if hmac.compare_digest(_verificador(k), verif):
+            _CHAVE.update(sal=sal, k=k)
+            return True
+        if not conferida:
+            return False
+    elif not conferida:
+        return False
+    # primeiro desbloqueio aqui, ou a senha mudou no site: novo sal (rascunhos da senha antiga ficam de lado)
+    sal = secrets.token_bytes(16)
+    k = _derivar(senha, sal)
+    DADOS.mkdir(parents=True, exist_ok=True)
+    tmp = CHAVE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"sal": sal.hex(), "verificador": _verificador(k)}), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    tmp.replace(CHAVE)
+    _CHAVE.update(sal=sal, k=k)
+    return True
+
+
+def desbloquear():
+    """Pede a senha antes de abrir a tela. Devolve uma mensagem de erro, ou None se pode seguir."""
+    try:
+        estado = _pedir("GET", "/api/auth", None, 3)["state"]
+    except ErroAPI:
+        estado = None
+    if estado == "new":
+        return f"o diário ainda não tem senha: defina uma no site ({URL}/unlock) e volte aqui"
+    if estado is None and _ler_chave()[0] is None:
+        return f"sem conexão com {URL}, e nenhum desbloqueio anterior para conferir a senha"
+    for tentativa in range(3):
+        try:
+            senha = getpass.getpass("senha do diário: " if estado else "senha do diário (servidor fora do ar): ")
+        except (EOFError, KeyboardInterrupt):
+            return "cancelado"
+        if not senha:
+            continue
+        if estado is None:
+            if _usar_senha(senha, False):
+                SESSAO["senha"] = senha
+                return None
+            print("senha errada", file=sys.stderr)
+            continue
+        try:
+            SESSAO["token"] = _pedir("POST", "/api/auth/unlock", {"password": senha, "client": "tui"}, 10)["token"]
+        except ErroAPI as e:
+            if e.status == 401:
+                print("senha errada", file=sys.stderr)
+                continue
+            return str(e)
+        SESSAO["senha"] = senha
+        _usar_senha(senha, True)
+        cifrar_rascunhos_antigos()
+        return None
+    return "três tentativas erradas"
+
+
+def trancar():
+    """Encerra a sessão desta execução; o servidor fecha o diário se ela era a última."""
+    if SESSAO["token"]:
+        try:
+            _pedir("POST", "/api/auth/lock", None, 3)
+        except ErroAPI:
+            pass
+        SESSAO["token"] = None
 
 
 def entradas_do_dia(iso):
@@ -489,6 +639,8 @@ class Doc:
     @classmethod
     def de_rascunho(cls, p):
         j = json.loads(p.read_text(encoding="utf-8"))
+        if "ct" in j:
+            j = json.loads(decifrar(j))
         return cls(j["date"], j.get("id"), j["body"], j.get("gravado"), j.get("data_gravada"), p, j.get("incerto", False))
 
     corpo = property(lambda s: "\n".join(s.linhas).rstrip())
@@ -507,7 +659,8 @@ class Doc:
         j = {"id": self.id, "date": self.data, "body": self.corpo, "gravado": self.gravado,
              "data_gravada": self.data_gravada, "incerto": self.incerto, "salvo": datetime.now().isoformat(timespec="seconds")}
         tmp = self.rascunho.with_suffix(".tmp")
-        tmp.write_text(json.dumps(j, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.write_text(json.dumps(cifrar(json.dumps(j, ensure_ascii=False))), encoding="utf-8")
+        os.chmod(tmp, 0o600)
         tmp.replace(self.rascunho)
 
     def descartar_rascunho(self):
@@ -542,6 +695,31 @@ class Doc:
         self.gravado, self.data_gravada = e["body"].rstrip(), e["date"]
         self.descartar_rascunho()
         return "ok"
+
+
+def cifrar_rascunhos_antigos():
+    """Rascunhos de antes da cifra, em texto claro: cifra no lugar."""
+    for p in RASCUNHOS.glob("*.json"):
+        try:
+            j = json.loads(p.read_text(encoding="utf-8"))
+            if "ct" in j:
+                continue
+            Doc.de_rascunho(p).guardar_rascunho()
+        except (OSError, ValueError, KeyError):
+            continue
+
+
+def rascunhos_ilegiveis():
+    """Rascunhos que esta senha não abre (cifrados com uma senha anterior)."""
+    n = 0
+    for p in RASCUNHOS.glob("*.json"):
+        try:
+            Doc.de_rascunho(p)
+        except (OSError, KeyError):
+            continue
+        except ValueError:
+            n += 1
+    return n
 
 
 def listar_rascunhos():
@@ -1940,10 +2118,18 @@ if __name__ == "__main__":
         alvo = ler_data(" ".join(args)) if args else date.today().isoformat()
         if not alvo:
             sys.exit(f"cogito: data não entendida: {' '.join(args)}  (AAAA-MM-DD, DD/MM, ontem, -3)")
+    erro = desbloquear()
+    if erro:
+        sys.exit(f"cogito: {erro}")
     try:
         curses.wrapper(principal, alvo, modo, rapido)
     except KeyboardInterrupt:
         pass
+    finally:
+        trancar()
+    if n := rascunhos_ilegiveis():
+        print(f"cogito: {n} rascunho{'s' if n != 1 else ''} cifrado{'s' if n != 1 else ''} com uma senha anterior ficou de lado em {curto(RASCUNHOS)}",
+              file=sys.stderr)
     for d in listar_rascunhos():
         print(f"cogito: {data_longa(d.data).lower()} ainda não foi para o site · rascunho em {curto(d.rascunho)}",
               file=sys.stderr)

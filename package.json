@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
+    "better-sqlite3-multiple-ciphers": "^13.2.0",
     "framer-motion": "^14.14.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.79.0",
@@ -26,7 +26,6 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -39,6 +38,6 @@
     "vitest": "^3.2.7"
   },
   "allowScripts": {
-    "better-sqlite3@13.2.0": true
+    "better-sqlite3-multiple-ciphers@13.2.0": true
   }
 }

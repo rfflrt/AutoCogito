@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import Database from "better-sqlite3-multiple-ciphers";
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "./parser";
@@ -190,9 +190,80 @@ export const DEFAULT_METRICS: {
   { key: "spent", label: "Spent", unit: "€", type: "number", min: 0, higher_is_better: 0 },
 ];
 
+/* ---------------------------------------------------------- encryption */
+
+/**
+ * The diary file is encrypted as a whole (SQLCipher 4: AES-256, PBKDF2-SHA512 with 256k rounds),
+ * so the search index, people, metrics and the WAL are unreadable too. The password lives only
+ * in this process's memory while the diary is unlocked: see lib/vault.ts.
+ * Any SQLCipher 4 tool can open the file with the same password, for recovery.
+ */
+export class LockedError extends Error {
+  constructor() {
+    super("The diary is locked");
+    this.name = "LockedError";
+  }
+}
+
+const PLAIN_HEADER = "SQLite format 3\0";
+
+/** True when the file exists and is not a plain SQLite database. */
+export function isEncryptedFile(file: string): boolean {
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(file, "r");
+    const buf = Buffer.alloc(16);
+    const n = fs.readSync(fd, buf, 0, 16, 0);
+    return n > 0 && buf.toString("latin1") !== PLAIN_HEADER;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+/** Open a database file with the cipher settings and, if given, the password. Throws if the password is wrong. */
+export function openWithKey(file: string, password: string | null, opts?: Database.Options): Database.Database {
+  const d = new Database(file, opts);
+  try {
+    d.pragma("cipher = 'sqlcipher'");
+    d.pragma("legacy = 4");
+    if (password !== null) d.key(Buffer.from(password, "utf8"));
+    d.prepare("SELECT count(*) FROM sqlite_master").get(); // a wrong key fails here, not later
+    return d;
+  } catch (e) {
+    d.close();
+    throw e;
+  }
+}
+
+const g = globalThis as unknown as { __autocogitoDb?: Database.Database; __autocogitoKey?: string | null };
+
+/** The password the diary is open with, or null for a plain (not yet encrypted) diary. */
+export function currentKey(): string | null | undefined {
+  return g.__autocogitoKey;
+}
+
+/** Remember the password for this process, closing any connection opened with another one. */
+export function setKey(password: string | null | undefined) {
+  if (g.__autocogitoDb && g.__autocogitoKey !== password) closeDb();
+  g.__autocogitoKey = password;
+}
+
+export function closeDb() {
+  if (!g.__autocogitoDb) return;
+  try {
+    g.__autocogitoDb.pragma("wal_checkpoint(TRUNCATE)");
+  } catch { /* best effort */ }
+  g.__autocogitoDb.close();
+  g.__autocogitoDb = undefined;
+}
+
 function open(): Database.Database {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  const db = new Database(DB_PATH);
+  const encrypted = isEncryptedFile(DB_PATH);
+  if (encrypted && !g.__autocogitoKey) throw new LockedError();
+  const db = openWithKey(DB_PATH, encrypted ? g.__autocogitoKey! : null);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.exec(SCHEMA);
@@ -207,7 +278,7 @@ function open(): Database.Database {
   return db;
 }
 
-const g = globalThis as unknown as { __autocogitoDb?: Database.Database };
+/** The diary connection. Throws LockedError when the file is encrypted and no password is set. */
 export function db(): Database.Database {
   if (!g.__autocogitoDb) g.__autocogitoDb = open();
   return g.__autocogitoDb;

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { NAV } from "./nav";
+import { LockButton } from "./Lock";
 
 /** Full-width status strip: system name on the left, storage status on the right. */
 export function TopBar() {
@@ -22,9 +23,11 @@ export function TopBar() {
         <span>AutoCogito</span>
         <span className="text-sig">/</span>
         <span className="hidden sm:inline">Personal instrumentality system</span>
-        <span className="ml-auto hidden md:inline">Local storage: active</span>
+        <span className="ml-auto hidden md:inline">Local storage: encrypted</span>
         <span className="hidden text-sig md:inline">•</span>
         <span className="hidden md:inline">No cloud sync</span>
+        <span className="hidden text-sig md:inline">•</span>
+        <LockButton className="ml-auto md:ml-0" />
       </div>
       {open && (
         <nav className="grid grid-cols-2 gap-px border-b border-line bg-line md:hidden">

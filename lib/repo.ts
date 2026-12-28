@@ -438,16 +438,17 @@ export function topPlacesSince(from: string, limit = 6) {
     WHERE e.date>=? GROUP BY p.id ORDER BY n DESC LIMIT ?`).all(from, limit) as { key: string; name: string; n: number }[];
 }
 
-/** Monica-style "you haven't seen X in a while" — gap well beyond their usual rhythm. */
 /**
- * People you have been drifting from lately. Only people seen on at least
+ * Everyone you have been seeing regularly lately. Only people seen on at least
  * REGULAR_DAYS distinct days in the last 90 days count, and their usual gap is
  * measured inside that window, so old or one-off acquaintances drop out on
  * their own. `close` marks the inner circle (CLOSE_DAYS+ days in 90).
+ * `dueAt` is how many days without them makes them overdue: twice their usual gap, at least 14.
  */
 export const REGULAR_DAYS = 4;
 export const CLOSE_DAYS = 8;
-export function peopleReminders(limit = 5) {
+export const OVERDUE_MIN_DAYS = 14;
+export function regulars() {
   const t = today();
   const rows = db().prepare(`
     SELECT p.name, p.key, count(DISTINCT e.date) days, min(e.date) first, max(e.date) last
@@ -456,13 +457,17 @@ export function peopleReminders(limit = 5) {
     GROUP BY p.id HAVING days >= ?`).all(addDays(t, -90), t, REGULAR_DAYS) as { name: string; key: string; days: number; first: string; last: string }[];
   return rows
     .map((p) => {
-      const avgGap = daysBetween(p.first, p.last) / (p.days - 1);
+      const avgGap = Math.max(1, Math.round(daysBetween(p.first, p.last) / (p.days - 1)));
       const since = daysBetween(p.last, t);
-      return { ...p, since, avgGap: Math.max(1, Math.round(avgGap)), close: p.days >= CLOSE_DAYS };
+      const dueAt = Math.max(OVERDUE_MIN_DAYS, avgGap * 2);
+      return { ...p, since, avgGap, dueAt, overdue: since >= dueAt, close: p.days >= CLOSE_DAYS };
     })
-    .filter((p) => p.since >= Math.max(14, p.avgGap * 2))
-    .sort((a, b) => Number(b.close) - Number(a.close) || b.since / b.avgGap - a.since / a.avgGap)
-    .slice(0, limit);
+    .sort((a, b) => Number(b.close) - Number(a.close) || b.since / b.avgGap - a.since / a.avgGap);
+}
+
+/** Regulars you have been drifting from: gone well beyond their usual rhythm, close people first. */
+export function peopleReminders(limit = Infinity) {
+  return regulars().filter((p) => p.overdue).slice(0, limit);
 }
 
 /* --------------------------------------------------------------- graph */

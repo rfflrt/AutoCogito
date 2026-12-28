@@ -3,6 +3,9 @@ import { PageHeader, Panel } from "@/components/hud/Panel";
 import { metricDefsInUse, totals } from "@/lib/repo";
 import { BACKUP_DIR, DB_PATH, listBackups } from "@/lib/db";
 import { MetricEditor, ImportBox } from "./SettingsClient";
+import { PasswordBox } from "./PasswordBox";
+import { MIN_PASSWORD } from "@/lib/vault";
+import { IDLE_MS } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +45,7 @@ export default async function SettingsPage() {
             <dt className="text-data">BONDS</dt><dd className="text-ink-2">Alert: no one in 14 days, or people seen down 75% on baseline. Watch: down 50%, or a close person (8+ days in 90) or 2+ regulars overdue.</dd>
           </dl>
           <p className="mt-5 text-[10px] text-ink-3">Consensus is a majority vote. Missing data → no vote.</p>
+          <a href="/schism" className="hud-link mt-3 inline-block">See every trigger and what it saw →</a>
         </Panel>
       </div>
 
@@ -66,22 +70,32 @@ export default async function SettingsPage() {
             <dt>Diary size</dt><dd>/ {dbSize()}</dd>
           </dl>
           <p className="mt-3 text-[11px] leading-relaxed text-ink-2">
-            Taken before the first change each day, and before any replace-all import. To restore, copy a snapshot over your diary file while the app is stopped.
+            Taken before the first change each day, and before any replace-all import. Encrypted with your password, like the download below. To restore, copy a snapshot over your diary file while the app is stopped.
           </p>
           <p className="mt-2 break-all text-[10px] text-ink-3">{BACKUP_DIR}</p>
           <a href="/api/backup" className="hud-link mt-4 inline-block">Download a copy now →</a>
         </Panel>
       </div>
 
-      <Panel n={6} title="Privacy + storage" className="mt-5">
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
+      <Panel n={6} title="Privacy + storage">
         <h3 className="title-card text-[30px] text-data">Local-first. Private by design.</h3>
         <p className="mt-3 text-[12px] leading-relaxed text-ink-2">
-          Your journal stays on this device. No accounts, analytics or AI processing. The survey map is the only feature that loads anything from the internet (map tiles).
+          Your journal stays on this device, encrypted. No accounts, analytics or AI processing. The survey map is the only feature that loads anything from the internet (map tiles).
           <br />
           {tot.entries.toLocaleString("en-GB")} records · {tot.people} people · {tot.places} places · {tot.words.toLocaleString("en-GB")} words · {dbSize()} used
         </p>
+        <p className="mt-3 text-[12px] leading-relaxed text-ink-2">
+          The diary file, its search index and its backups are encrypted (SQLCipher 4, AES-256). The password is kept in memory only while a
+          session is open: each browser session and each terminal run asks for it, a session ends after {IDLE_MS / 3_600_000}h idle, and when the
+          last one ends the diary closes. Any SQLCipher 4 tool opens the file with the same password. There is no recovery without it.
+        </p>
         <p className="mt-3 break-all text-[11px] text-ink-3">{DB_PATH}</p>
       </Panel>
+      <Panel n={7} title="Password">
+        <PasswordBox min={MIN_PASSWORD} />
+      </Panel>
+      </div>
     </>
   );
 }

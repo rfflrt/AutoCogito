@@ -113,7 +113,7 @@ describe("backups", () => {
     const pre = listBackups().filter((b) => b.kind === "pre-import");
     expect(pre).toHaveLength(1);
     // the snapshot holds the diary as it was before the import
-    const Database = (await import("better-sqlite3")).default;
+    const Database = (await import("better-sqlite3-multiple-ciphers")).default;
     const snap = new Database(path.join(dir, "backups", pre[0].file), { readonly: true });
     expect((snap.prepare("SELECT count(*) n FROM entries").get() as { n: number }).n).toBe(before);
     snap.close();
