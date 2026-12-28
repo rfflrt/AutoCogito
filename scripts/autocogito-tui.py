@@ -11,7 +11,7 @@ Uso:
   cogito -a            lista as entradas, com busca
   -q                   pula a animação de abertura (ou AUTOCOGITO_RAPIDO=1)
 
-No editor: ^S grava · ^D muda a data · ^P ajusta as métricas com as setas · ^O lista de dias · ^E lista de entradas · ^Z/^Y desfaz/refaz · ^Q sai.
+No editor: ^S grava · ^D muda a data · ^P ajusta as métricas com as setas (a escolhe quais aparecem) · ^O lista de dias · ^E lista de entradas · ^Z/^Y desfaz/refaz · ^Q sai.
 Ao lado do texto (98+ colunas): métricas, e pessoas e lugares com presença nos
 últimos 14 dias, total de dias e há quanto tempo foi a vez anterior.
 Grava sozinho a cada pausa. Se o servidor não responder, o texto fica num
@@ -39,6 +39,7 @@ locale.setlocale(locale.LC_ALL, "")
 os.environ.setdefault("ESCDELAY", "25")
 
 URL = os.environ.get("AUTOCOGITO_URL", "http://127.0.0.1:2077").rstrip("/")
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config").expanduser() / "autocogito" / "cogito.json"
 RASCUNHOS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share").expanduser() / "autocogito" / "rascunhos"
 LARGURA = 68  # colunas de texto
 
@@ -287,6 +288,41 @@ def metrica_principal():
     """A primeira métrica fixada no site (pela ordem de lá): vira coluna na lista de dias."""
     fixas = sorted((m for m in DEFS.values() if m.get("pinned") and m.get("type") != "text"), key=lambda m: m.get("sort", 0))
     return fixas[0]["key"] if fixas else None
+
+
+def ler_config():
+    try:
+        c = json.loads(CONFIG.read_text())
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def gravar_config(**mudancas):
+    """Grava (None apaga a chave) em ~/.config/autocogito/cogito.json, sem tocar no resto."""
+    c = ler_config()
+    for k, v in mudancas.items():
+        if v is None:
+            c.pop(k, None)
+        else:
+            c[k] = v
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(c, ensure_ascii=False, indent=2) + "\n")
+    tmp.replace(CONFIG)
+
+
+def fixas_do_site():
+    return sorted((k for k, m in DEFS.items() if m.get("pinned") and m.get("type") != "text"),
+                  key=lambda k: DEFS[k].get("sort", 0))
+
+
+def escolha_painel():
+    """As métricas do painel, na ordem: as que você escolheu (^P a), ou, sem escolha, as fixadas no site."""
+    c = ler_config().get("painel")
+    if isinstance(c, list):
+        return [k for k in c if isinstance(k, str) and (not DEFS or DEFS.get(k, {}).get("type") != "text")]
+    return fixas_do_site()
 
 
 def carregar_defs():
@@ -644,6 +680,7 @@ class Editor:
         self.batidas = []  # instantes em que uma palavra foi concluída
         self.hist_data, self.hist = None, {}
         self.foco_painel, self.sel_met, self.lista_painel = False, None, []
+        self.escolhendo, self.sel_esc, self.lista_esc = False, 0, []  # ^P a: quais métricas o painel mostra
         self.com_painel = False
         self.ents = None  # pessoas e lugares do servidor (carregado na primeira vez que o painel aparece)
         if aviso:
@@ -747,6 +784,7 @@ class Editor:
                 self.avisar("o painel de métricas precisa de uma janela com 98 colunas ou mais", "aviso")
             else:
                 self.foco_painel = not self.foco_painel
+                self.escolhendo = False
             return None
         if self.foco_painel and k not in ("\x11", "\x03", "\x0f", "\x05", "\x13", "\x04", "\x1a", "\x19"):
             return self.tecla_painel(k)
@@ -917,15 +955,88 @@ class Editor:
         return self.hist
 
     def chaves_painel(self, atual):
-        """Métricas do painel: as fixadas no site (na ordem de lá) e as numéricas que o texto usa."""
-        fixas = sorted((k for k, m in DEFS.items() if m.get("pinned") and m.get("type") != "text"),
-                       key=lambda k: DEFS[k].get("sort", 0))
+        """Métricas do painel: as escolhidas (ou as fixadas no site) e as numéricas que o texto usa."""
+        fixas = escolha_painel()
         usadas = [k for k, v in atual.items() if k not in fixas and not isinstance(v, str)]
         return fixas + usadas
+
+    # escolha das métricas do painel (^P a)
+    def opcoes_escolha(self):
+        """Escolhidas primeiro (na ordem do painel), depois as outras numéricas do site e do texto."""
+        esc = escolha_painel()
+        resto = sorted((k for k, m in DEFS.items() if m.get("type") != "text" and k not in esc),
+                       key=lambda k: DEFS[k].get("sort", 0))
+        texto = [k for k, v in metricas(self.L).items() if not isinstance(v, str) and k not in esc and k not in resto]
+        return esc, esc + resto + texto
+
+    def desenhar_escolha(self, px, y0, altura):
+        scr = self.scr
+        esc, ops = self.opcoes_escolha()
+        self.lista_esc = ops
+        self.sel_esc = max(0, min(self.sel_esc, len(ops) - 1))
+        escrever(scr, y0, px, "▌PAINEL", cor("sinal") | curses.A_BOLD)
+        escrever(scr, y0, px + 8, "quais métricas aparecem", cor("aviso"))
+        if not ops:
+            escrever(scr, y0 + 2, px, "nenhuma métrica ainda", cor("linha") | curses.A_BOLD)
+            return
+        vagas = max(1, altura - 4)
+        ini = max(0, min(self.sel_esc - vagas // 2, len(ops) - vagas))
+        for i, k in enumerate(ops[ini:ini + vagas], start=ini):
+            y = y0 + 2 + i - ini
+            sel = i == self.sel_esc
+            ligada = k in esc
+            if sel:
+                escrever(scr, y, px - 2, "▶", cor("sinal") | curses.A_BOLD)
+            escrever(scr, y, px, "■" if ligada else "□", cor("dado") | curses.A_BOLD if ligada else cor("linha") | curses.A_BOLD)
+            escrever(scr, y, px + 2, k[:12], cor("sinal") | curses.A_BOLD if sel else cor("texto") if ligada else cor("apagado"))
+            d = DEFS.get(k)
+            rotulo = (d.get("label") or "") if d else "só no texto"
+            if d and d.get("pinned"):
+                rotulo += " · fixa"
+            escrever(scr, y, px + 15, rotulo[: PAINEL - 15], cor("apagado"))
+        if ler_config().get("painel") is None:
+            escrever(scr, y0 + altura - 1, px, "(padrão: as fixadas no site)", cor("linha") | curses.A_BOLD)
+
+    def tecla_escolha(self, k):
+        esc, ops = self.opcoes_escolha()
+        if not ops:
+            self.escolhendo = False
+            return
+        i = self.sel_esc = max(0, min(self.sel_esc, len(ops) - 1))
+        m = ops[i]
+        nome = curses.keyname(k) if isinstance(k, int) and k >= 0 else b""
+        if k in (curses.KEY_UP, "k"):
+            self.sel_esc = max(0, i - 1)
+        elif k in (curses.KEY_DOWN, "j"):
+            self.sel_esc = min(len(ops) - 1, i + 1)
+        elif k in (" ", "\n", "\r", curses.KEY_ENTER, "x"):
+            novo = [x for x in esc if x != m] if m in esc else esc + [m]
+            gravar_config(painel=novo)
+            if m not in esc:  # a recém-ligada vai para o fim das escolhidas: o cursor vai junto
+                self.sel_esc = len(novo) - 1
+        elif k in ("K", curses.KEY_SR) or nome == b"kUP":
+            if m in esc and i > 0:
+                esc[i - 1], esc[i] = esc[i], esc[i - 1]
+                gravar_config(painel=esc)
+                self.sel_esc = i - 1
+        elif k in ("J", curses.KEY_SF) or nome == b"kDN":
+            if m in esc and i < len(esc) - 1:
+                esc[i + 1], esc[i] = esc[i], esc[i + 1]
+                gravar_config(painel=esc)
+                self.sel_esc = i + 1
+        elif k == "r":
+            gravar_config(painel=None)
+            self.avisar("painel de volta ao padrão: as métricas fixadas no site")
+        elif k in ("\x1b", "a", "\t"):
+            self.escolhendo = False
+        elif k == "\x10":
+            self.escolhendo = self.foco_painel = False
 
     def painel(self, px, y0, altura):
         """Painel de métricas: barra ou contagem, valor e a faísca dos últimos dias (a entrada é o último ponto)."""
         scr = self.scr
+        if self.foco_painel and self.escolhendo:
+            return self.desenhar_escolha(px, y0, altura)
         atual = metricas(self.L)
         hist = self.historico()
         dias = [(date.fromisoformat(self.doc.data) - timedelta(days=i)).isoformat() for i in range(DIAS_FAISCA - 1, -1, -1)]
@@ -1072,6 +1183,13 @@ class Editor:
         self.mudar_metrica(k, round(v, 2))
 
     def tecla_painel(self, k):
+        if self.escolhendo:
+            return self.tecla_escolha(k)
+        if k == "a":
+            self.escolhendo = True
+            _, ops = self.opcoes_escolha()
+            self.sel_esc = ops.index(self.sel_met) if self.sel_met in ops else 0
+            return
         ks = self.lista_painel
         if not ks:
             self.foco_painel = False
@@ -1092,6 +1210,16 @@ class Editor:
                 self.ajustar(m, 1 if k == curses.KEY_NPAGE else -1)
         elif k in ("\x7f", "\b", curses.KEY_BACKSPACE, curses.KEY_DC):
             self.mudar_metrica(m, None)
+        elif k == "x":  # tira do painel (o que está escrito no texto continua aparecendo)
+            esc = escolha_painel()
+            if m in esc:
+                gravar_config(painel=[x for x in esc if x != m])
+                if m in metricas(self.L):
+                    self.avisar(f"{m} saiu do painel, mas continua aqui enquanto estiver no texto", "aviso")
+                else:
+                    self.avisar(f"{m} saiu do painel  (^P a para escolher)")
+                    i = min(i, len(ks) - 2)
+                    ks = [x for x in ks if x != m] or [None]
         elif isinstance(k, str) and k.isdigit() and contagem(m):
             n = int(k) or 10
             if n <= d["max"] and (d.get("min") is None or n >= d["min"]):
@@ -1196,9 +1324,12 @@ class Editor:
 
         if self.aviso and time.monotonic() - self.t_aviso < 5:
             escrever(scr, h - 1, hx, self.aviso, cor(self.c_aviso))
+        elif self.foco_painel and self.escolhendo:
+            teclas(scr, h - 1, hx, (("↑↓", "métrica"), ("espaço", "mostra/esconde"), ("J K", "move"),
+                                    ("r", "padrão do site"), ("ESC", "voltar")))
         elif self.foco_painel:
             teclas(scr, h - 1, hx, (("↑↓", "métrica"), ("←→", "ajustar"), ("0-9", "nota"), ("⏎", "digitar"),
-                                    ("⌫", "apagar"), ("^Z", "desfazer"), ("ESC", "voltar ao texto")))
+                                    ("⌫", "apagar"), ("a", "escolher"), ("x", "esconder"), ("ESC", "texto")))
         else:
             teclas(scr, h - 1, hx, (("^S", "gravar"), ("^D", "data"), ("^O", "dias"), ("^E", "entradas"),
                                     ("^Z ^Y", "desfaz/refaz"), ("^Q", "sair")) + ((("^P", "métricas"),) if com_painel else ()))

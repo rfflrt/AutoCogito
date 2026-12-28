@@ -168,7 +168,10 @@ On a terminal at least 98 columns wide the editor shows a METRICS panel beside t
 (`▰▰▰▰▰▱▱▱▱▱`), numbers as a bar with the target marked `┊`, the last 7 days as a sparkline, coloured green,
 yellow or red against the target and direction you set in Settings, and pinned metrics you haven't written yet.
 `^P` focuses the panel: `↑`/`↓` pick a metric (its scale, target and step show under it), `←`/`→` step it,
-`0`–`9` set a rating (`0` = 10), `⏎` types a value, `⌫` clears it, `ESC` returns to the text. Changes are written
+`0`–`9` set a rating (`0` = 10), `⏎` types a value, `⌫` clears it, `ESC` returns to the text.
+`x` hides the selected metric and `a` opens the chooser: every metric with `■` (shown) or `□`, `space` toggles,
+`J`/`K` reorder, `r` goes back to the default (the metrics pinned on the site). The choice is saved in
+`~/.config/autocogito/cogito.json` and changes nothing on the site. A metric written in the text shows even if hidden. Changes are written
 into the text the same way the site's controls do (replace the last `key:value`, or append to the trailing data line).
 Below the metrics, PEOPLE · PLACES lists everyone and everywhere the text mentions: the last 14 days as a strip
 (`●` with them, `○` only mentioned), how many days in total and how long since the previous time (amber after
