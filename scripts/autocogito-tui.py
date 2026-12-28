@@ -1,33 +1,32 @@
 #!/usr/bin/env python3
-"""AUTOCOGITO // terminal do diário.
+"""AUTOCOGITO // diary terminal.
 
-Cliente de terminal do diário. Fala com o servidor em http://127.0.0.1:2077
-(ou $AUTOCOGITO_URL) pela mesma API que o site usa.
+Terminal client for the diary. Talks to the server at http://127.0.0.1:2077
+(or $AUTOCOGITO_URL) through the same API the site uses.
 
-Uso:
-  cogito               abre a entrada de hoje (ou começa uma nova)
-  cogito ontem         abre outro dia: AAAA-MM-DD, DD/MM, hoje, ontem, anteontem, -3, +1
-  cogito -d            lista os dias (vazios inclusos) para escolher um
-  cogito -a            lista as entradas, com busca
-  -q                   pula a animação de abertura (ou AUTOCOGITO_RAPIDO=1)
+Usage:
+  cogito               open today's entry (or start a new one)
+  cogito yesterday     open another day: YYYY-MM-DD, DD/MM, today, yesterday, tomorrow, -3, +1
+  cogito -d            list the days (empty ones included) to pick one
+  cogito -a            list the entries, with search
+  -q                   skip the opening animation (or AUTOCOGITO_QUICK=1)
 
-No editor: ^S grava · ^D muda a data · ^P ajusta as métricas com as setas (a escolhe quais aparecem) · ^O lista de dias · ^E lista de entradas · ^Z/^Y desfaz/refaz · ^Q sai.
-Ao lado do texto (98+ colunas): métricas, e pessoas e lugares com presença nos
-últimos 14 dias, total de dias e há quanto tempo foi a vez anterior.
-Grava sozinho a cada pausa. Se o servidor não responder, o texto fica num
-rascunho em ~/.local/share/autocogito/rascunhos e é reenviado quando você
-abrir a entrada de novo.
+In the editor: ^S save · ^D change the date · ^P adjust metrics with the arrows (a picks which show) · ^O day list · ^E entry list · ^Z/^Y undo/redo · ^Q quit.
+Beside the text (98+ columns): metrics, plus people and places with their
+presence over the last 14 days, total days and how long since the time before.
+Saves on its own at every pause. If the server does not answer, the text goes
+to a draft in ~/.local/share/autocogito/rascunhos and is sent again when you
+open the entry again.
 
-O diário é cifrado: cada execução pede a senha (a mesma do site) e abre uma
-sessão própria, encerrada ao sair. Os rascunhos também ficam cifrados com
-ela. Sem servidor, a senha é conferida com a do último desbloqueio.
+The diary is encrypted: each run asks for the password (the same as the site's)
+and opens its own session, ended on quit. Drafts are encrypted with it too.
+Without the server, the password is checked against the last unlock.
 
-Sem dependências: só Python 3 e curses.
+No dependencies: just Python 3 and curses.
 """
 import curses
 import base64
 import difflib
-import getpass
 import hashlib
 import hmac
 import json
@@ -65,8 +64,8 @@ BASICO = {
 }
 COR_TOKEN = {"pessoa": "dado", "lugar": "aviso", "tag": "tag", "habito": "dado", "metrica": "dado"}
 FAISCAS = " ▁▂▃▄▅▆▇█"
-DIAS = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"]
-MESES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
+DIAS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+MESES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 
 _PARES = {}
 
@@ -127,11 +126,12 @@ def curto(p):
 
 # ── datas ────────────────────────────────────────────────────────────────────
 def ler_data(s, base=None):
-    """Entende AAAA-MM-DD, DD/MM[/AAAA], hoje, ontem, anteontem, amanhã, -N e +N (relativo a base)."""
+    """Understands YYYY-MM-DD, DD/MM[/YYYY], today, yesterday, tomorrow, -N and +N (relative to base).
+    The Portuguese words (hoje, ontem, anteontem, amanhã) still work."""
     s = s.strip().lower()
     hoje = date.today()
     b = date.fromisoformat(base) if base else hoje
-    nomes = {"hoje": 0, "ontem": -1, "anteontem": -2, "amanhã": 1, "amanha": 1}
+    nomes = {"today": 0, "yesterday": -1, "tomorrow": 1, "hoje": 0, "ontem": -1, "anteontem": -2, "amanhã": 1, "amanha": 1}
     if s in nomes:
         return (hoje + timedelta(days=nomes[s])).isoformat()
     m = re.fullmatch(r"([+-])(\d{1,4})", s)
@@ -247,7 +247,7 @@ def _pedir(metodo, caminho, dados, timeout):
             msg = e.reason
         raise ErroAPI(f"{e.code} {msg}", e.code) from None
     except (urllib.error.URLError, OSError, ValueError):
-        raise ErroAPI(f"sem conexão com {URL}") from None
+        raise ErroAPI(f"no connection to {URL}") from None
 
 
 def api(metodo, caminho, dados=None, timeout=5):
@@ -296,11 +296,11 @@ def cifrar(texto):
 def decifrar(j):
     """Texto de um rascunho cifrado; ValueError se for de outra senha ou estiver adulterado."""
     if j.get("sal") != _CHAVE["sal"].hex():
-        raise ValueError("rascunho cifrado com outra senha")
+        raise ValueError("draft encrypted with another password")
     kc, km = _subchaves(_CHAVE["k"])
     nonce, ct = bytes.fromhex(j["nonce"]), base64.b64decode(j["ct"])
     if not hmac.compare_digest(hmac.new(km, nonce + ct, hashlib.sha256).hexdigest(), j["tag"]):
-        raise ValueError("rascunho adulterado ou de outra senha")
+        raise ValueError("draft tampered with, or from another password")
     return bytes(a ^ b for a, b in zip(ct, _fluxo(kc, nonce, len(ct)))).decode("utf-8")
 
 
@@ -337,41 +337,35 @@ def _usar_senha(senha, conferida):
     return True
 
 
-def desbloquear():
-    """Pede a senha antes de abrir a tela. Devolve uma mensagem de erro, ou None se pode seguir."""
+def estado_cofre():
+    """("open"/"locked", None) se pode pedir a senha; (None, None) sem servidor mas com desbloqueio anterior;
+    (_, mensagem) se não dá para seguir."""
     try:
         estado = _pedir("GET", "/api/auth", None, 3)["state"]
     except ErroAPI:
         estado = None
     if estado == "new":
-        return f"o diário ainda não tem senha: defina uma no site ({URL}/unlock) e volte aqui"
+        return estado, f"the diary has no password yet: set one on the site ({URL}/unlock), then come back"
     if estado is None and _ler_chave()[0] is None:
-        return f"sem conexão com {URL}, e nenhum desbloqueio anterior para conferir a senha"
-    for tentativa in range(3):
-        try:
-            senha = getpass.getpass("senha do diário: " if estado else "senha do diário (servidor fora do ar): ")
-        except (EOFError, KeyboardInterrupt):
-            return "cancelado"
-        if not senha:
-            continue
-        if estado is None:
-            if _usar_senha(senha, False):
-                SESSAO["senha"] = senha
-                return None
-            print("senha errada", file=sys.stderr)
-            continue
-        try:
-            SESSAO["token"] = _pedir("POST", "/api/auth/unlock", {"password": senha, "client": "tui"}, 10)["token"]
-        except ErroAPI as e:
-            if e.status == 401:
-                print("senha errada", file=sys.stderr)
-                continue
-            return str(e)
+        return estado, f"cannot reach {URL}, and there is no earlier unlock to check the password against"
+    return estado, None
+
+
+def tentar_senha(estado, senha):
+    """Confere a senha (no servidor, ou sem ele com a do último desbloqueio). Devolve "ok", "errada" ou um erro."""
+    if estado is None:
+        if not _usar_senha(senha, False):
+            return "errada"
         SESSAO["senha"] = senha
-        _usar_senha(senha, True)
-        cifrar_rascunhos_antigos()
-        return None
-    return "três tentativas erradas"
+        return "ok"
+    try:
+        SESSAO["token"] = _pedir("POST", "/api/auth/unlock", {"password": senha, "client": "tui"}, 10)["token"]
+    except ErroAPI as e:
+        return "errada" if e.status == 401 else str(e)
+    SESSAO["senha"] = senha
+    _usar_senha(senha, True)
+    cifrar_rascunhos_antigos()
+    return "ok"
 
 
 def trancar():
@@ -746,16 +740,16 @@ def doc_do_dia(iso):
     except ErroAPI:
         r = rascunho_de(data=iso)
         if r:
-            return r, "rascunho pendente aberto"
-        return Doc(iso, incerto=True), "servidor fora do ar: o texto fica em rascunho até ele voltar"
+            return r, "pending draft opened"
+        return Doc(iso, incerto=True), "server down: the text stays in a draft until it is back"
     # rascunho pendente primeiro: de uma entrada do dia, ou começado offline neste dia
     for e in sorted(doc, key=lambda e: -e["id"]):
         r = rascunho_de(id=e["id"])
         if r:
-            return r, "rascunho pendente aberto"
+            return r, "pending draft opened"
     r = rascunho_de(data=iso)
     if r:
-        return r, "rascunho pendente aberto"
+        return r, "pending draft opened"
     return (Doc.de_entrada(max(doc, key=lambda e: e["id"])) if doc else Doc(iso)), ""
 
 
@@ -775,7 +769,7 @@ def quebrar(l, w):
 def barra_topo(scr, x0, larg, direita=""):
     escrever(scr, 1, x0, "▛▀ ", cor("sinal"))
     escrever(scr, 1, x0 + 3, "AUTOCOGITO", cor("sinal") | curses.A_BOLD)
-    escrever(scr, 1, x0 + 14, "// terminal do diário", cor("apagado"))
+    escrever(scr, 1, x0 + 14, "// diary terminal", cor("apagado"))
     r = f"T+ {carimbo()}  {direita}".rstrip()
     escrever(scr, 1, x0 + larg - len(r), r, cor("apagado"))
 
@@ -828,14 +822,14 @@ def perguntar(scr, rotulo, inicial=""):
 
 # ── editor ───────────────────────────────────────────────────────────────────
 ESTADOS = {  # estado → (rótulo, cor)
-    "ok": (" ● GRAVADO ", "dado"),
-    "sujo": (" ◌ SINCRONIZANDO ", "aviso"),
-    "nova": (" ○ NOVA ENTRADA ", "apagado"),
-    "vazio": (" ◌ VAZIO: NÃO ENVIADO ", "aviso"),
-    "offline": (" ✕ OFFLINE · RASCUNHO ", "erro"),
-    "conflito": (" ! CONFLITO ", "erro"),
-    "apagada": (" ! APAGADA NO SITE ", "erro"),
-    "ja-existe": (" ! JÁ HÁ ENTRADA NO DIA ", "erro"),
+    "ok": (" ● SAVED ", "dado"),
+    "sujo": (" ◌ SYNCING ", "aviso"),
+    "nova": (" ○ NEW ENTRY ", "apagado"),
+    "vazio": (" ◌ EMPTY: NOT SENT ", "aviso"),
+    "offline": (" ✕ OFFLINE · DRAFT ", "erro"),
+    "conflito": (" ! CONFLICT ", "erro"),
+    "apagada": (" ! DELETED ON THE SITE ", "erro"),
+    "ja-existe": (" ! DAY ALREADY HAS AN ENTRY ", "erro"),
 }
 TRAVADOS = ("conflito", "apagada", "ja-existe")  # só ^S resolve
 
@@ -923,35 +917,35 @@ class Editor:
         except ErroAPI as e:
             d.guardar_rascunho()
             self.estado, self.t_edit = "offline", time.monotonic() + 10  # tenta de novo em ~12 s
-            self.avisar(f"{e} · rascunho em {curto(d.rascunho)}", "erro")
+            self.avisar(f"{e} · draft in {curto(d.rascunho)}", "erro")
             return
         self.estado = r
         if r == "ok":
             self.sujo = False
             if manual:
-                self.avisar(f"GRAVADO → entrada #{d.id:04d}")
+                self.avisar(f"SAVED → entry #{d.id:04d}")
         elif r == "vazio":
             self.t_edit = float("inf")
-            self.avisar("texto vazio não vai pro site: a versão anterior continua lá", "aviso")
+            self.avisar("empty text is not sent to the site: the previous version stays there", "aviso")
         else:
             d.guardar_rascunho()
             self.avisar({
-                "conflito": "a entrada mudou no site desde que você abriu. ^S de novo sobrescreve",
-                "apagada": "a entrada foi apagada no site. ^S de novo grava como entrada nova",
-                "ja-existe": "este dia já tem entrada no site. ^S de novo cria outra (ou ^O e abra a de lá)",
-            }[r] + f" · rascunho em {curto(d.rascunho)}", "erro")
+                "conflito": "the entry changed on the site since you opened it. ^S again overwrites it",
+                "apagada": "the entry was deleted on the site. ^S again saves it as a new entry",
+                "ja-existe": "this day already has an entry on the site. ^S again creates another (or ^O and open that one)",
+            }[r] + f" · draft in {curto(d.rascunho)}", "erro")
 
     def mudar_data(self):
-        s = perguntar(self.scr, "data", self.doc.data)
+        s = perguntar(self.scr, "date", self.doc.data)
         if not s:
             return
         nova = ler_data(s, self.doc.data)
         if not nova:
-            self.avisar(f"data não entendida: {s}  (AAAA-MM-DD, DD/MM, ontem, -1, +1)", "erro")
+            self.avisar(f"date not understood: {s}  (YYYY-MM-DD, DD/MM, yesterday, -1, +1)", "erro")
         elif nova != self.doc.data:
             self.doc.data = nova
             self.tocar(1.0)  # grava na próxima volta
-            self.avisar(f"data → {data_longa(nova)}")
+            self.avisar(f"date → {data_longa(nova)}")
 
     # teclas: devolve None para continuar, ou "sair" / "dias" / "entradas"
     def tecla(self, k):
@@ -959,7 +953,7 @@ class Editor:
         vis, ini = self.visuais()
         if k == "\x10":                            # ^P
             if not self.com_painel:
-                self.avisar("o painel de métricas precisa de uma janela com 98 colunas ou mais", "aviso")
+                self.avisar("the metrics panel needs a window 98 columns wide or more", "aviso")
             else:
                 self.foco_painel = not self.foco_painel
                 self.escolhendo = False
@@ -976,7 +970,7 @@ class Editor:
             if k == "\x13":                    # ^S
                 self.salvar(manual=True)
                 if self.estado is None and not self.sujo:
-                    self.avisar("nada novo: já está gravado")
+                    self.avisar("nothing new: already saved")
             elif k == "\x04":                  # ^D
                 self.mudar_data()
             elif k == "\x1a":                  # ^Z
@@ -1152,10 +1146,10 @@ class Editor:
         esc, ops = self.opcoes_escolha()
         self.lista_esc = ops
         self.sel_esc = max(0, min(self.sel_esc, len(ops) - 1))
-        escrever(scr, y0, px, "▌PAINEL", cor("sinal") | curses.A_BOLD)
-        escrever(scr, y0, px + 8, "quais métricas aparecem", cor("aviso"))
+        escrever(scr, y0, px, "▌PANEL", cor("sinal") | curses.A_BOLD)
+        escrever(scr, y0, px + 8, "which metrics show", cor("aviso"))
         if not ops:
-            escrever(scr, y0 + 2, px, "nenhuma métrica ainda", cor("linha") | curses.A_BOLD)
+            escrever(scr, y0 + 2, px, "no metrics yet", cor("linha") | curses.A_BOLD)
             return
         vagas = max(1, altura - 4)
         ini = max(0, min(self.sel_esc - vagas // 2, len(ops) - vagas))
@@ -1168,12 +1162,12 @@ class Editor:
             escrever(scr, y, px, "■" if ligada else "□", cor("dado") | curses.A_BOLD if ligada else cor("linha") | curses.A_BOLD)
             escrever(scr, y, px + 2, k[:12], cor("sinal") | curses.A_BOLD if sel else cor("texto") if ligada else cor("apagado"))
             d = DEFS.get(k)
-            rotulo = (d.get("label") or "") if d else "só no texto"
+            rotulo = (d.get("label") or "") if d else "text only"
             if d and d.get("pinned"):
-                rotulo += " · fixa"
+                rotulo += " · pinned"
             escrever(scr, y, px + 15, rotulo[: PAINEL - 15], cor("apagado"))
         if ler_config().get("painel") is None:
-            escrever(scr, y0 + altura - 1, px, "(padrão: as fixadas no site)", cor("linha") | curses.A_BOLD)
+            escrever(scr, y0 + altura - 1, px, "(default: the site's pinned ones)", cor("linha") | curses.A_BOLD)
 
     def tecla_escolha(self, k):
         esc, ops = self.opcoes_escolha()
@@ -1204,7 +1198,7 @@ class Editor:
                 self.sel_esc = i + 1
         elif k == "r":
             gravar_config(painel=None)
-            self.avisar("painel de volta ao padrão: as métricas fixadas no site")
+            self.avisar("panel back to the default: the site's pinned metrics")
         elif k in ("\x1b", "a", "\t"):
             self.escolhendo = False
         elif k == "\x10":
@@ -1225,12 +1219,12 @@ class Editor:
         textos = [k for k, v in atual.items() if isinstance(v, str)]
 
         if self.foco_painel:
-            escrever(scr, y0, px, "▌MÉTRICAS", cor("sinal") | curses.A_BOLD)
-            escrever(scr, y0, px + 10, "ajustando", cor("aviso"))
+            escrever(scr, y0, px, "▌METRICS", cor("sinal") | curses.A_BOLD)
+            escrever(scr, y0, px + 10, "adjusting", cor("aviso"))
         else:
-            escrever(scr, y0, px, "MÉTRICAS", cor("texto") | curses.A_BOLD)
-            escrever(scr, y0, px + 9, "^P ajusta", cor("linha") | curses.A_BOLD)
-        rot = f"{DIAS_FAISCA} DIAS ▸"
+            escrever(scr, y0, px, "METRICS", cor("texto") | curses.A_BOLD)
+            escrever(scr, y0, px + 9, "^P adjust", cor("linha") | curses.A_BOLD)
+        rot = f"{DIAS_FAISCA} DAYS ▸"
         escrever(scr, y0, px + PAINEL - len(rot), rot, cor("apagado"))
         y = y0 + 2
         for k in chaves:
@@ -1262,7 +1256,7 @@ class Editor:
             escrever(scr, y, px + 10, str(atual[k])[: PAINEL - 10], cor("dado"))
             y += 1
         if not chaves and not textos:
-            escrever(scr, y0 + 2, px, "escreva mood:7 sleep:8h…", cor("linha") | curses.A_BOLD)
+            escrever(scr, y0 + 2, px, "write mood:7 sleep:8h…", cor("linha") | curses.A_BOLD)
             y = y0 + 3
         self.painel_gente(px, y + 1, y0 + altura - 1)
 
@@ -1275,8 +1269,8 @@ class Editor:
             return
         if self.ents is None:
             self.ents = carregar_entidades() or {}
-        escrever(scr, y, px, "PESSOAS · LUGARES", cor("texto") | curses.A_BOLD)
-        rot = f"{DIAS_PRESENCA} DIAS ▸"
+        escrever(scr, y, px, "PEOPLE · PLACES", cor("texto") | curses.A_BOLD)
+        rot = f"{DIAS_PRESENCA} DAYS ▸"
         escrever(scr, y, px + PAINEL - len(rot), rot, cor("apagado"))
         y += 2
         hoje = self.doc.data
@@ -1307,20 +1301,20 @@ class Editor:
             if base is None:  # servidor fora: só a faixa de hoje
                 info, ci = "", "apagado"
             elif not outros:
-                info, ci = "nova", "aviso"
+                info, ci = "new", "aviso"
             else:
                 n = len(outros) + (hoje not in outros)
                 antes = [d for d in outros if d <= hoje]
                 if not antes:
-                    gap, ci = "1ª", "aviso"
+                    gap, ci = "1st", "aviso"
                 else:
                     g = (date.fromisoformat(hoje) - date.fromisoformat(max(antes))).days
-                    gap = "hoje" if g == 0 else f"{g}d"
+                    gap = "today" if g == 0 else f"{g}d"
                     ci = "aviso" if g >= 30 else "apagado"
                 info = f"{n}× {gap}"
             escrever(scr, y, px + PAINEL - len(info), info, cor(ci) | (curses.A_BOLD if ci == "aviso" else 0))
             y += 1
-            if info == "nova" and y < fim:
+            if info == "new" and y < fim:
                 conhecidos = [k for k, r in base.items() if k != chave and any(x[0] != self.doc.id for x in r["days"])]
                 parecido = difflib.get_close_matches(chave, conhecidos, n=1, cutoff=0.75)
                 if parecido:
@@ -1393,9 +1387,9 @@ class Editor:
             if m in esc:
                 gravar_config(painel=[x for x in esc if x != m])
                 if m in metricas(self.L):
-                    self.avisar(f"{m} saiu do painel, mas continua aqui enquanto estiver no texto", "aviso")
+                    self.avisar(f"{m} left the panel, but stays here while it is in the text", "aviso")
                 else:
-                    self.avisar(f"{m} saiu do painel  (^P a para escolher)")
+                    self.avisar(f"{m} left the panel  (^P a to choose)")
                     i = min(i, len(ks) - 2)
                     ks = [x for x in ks if x != m] or [None]
         elif isinstance(k, str) and k.isdigit() and contagem(m):
@@ -1408,7 +1402,7 @@ class Editor:
                 try:
                     v = float(s.replace(",", "."))
                 except ValueError:
-                    self.avisar(f"número não entendido: {s}", "erro")
+                    self.avisar(f"number not understood: {s}", "erro")
                 else:
                     self.mudar_metrica(m, v)
         elif k in ("\x1b", "\x10", "\t"):
@@ -1448,17 +1442,17 @@ class Editor:
         escrever(scr, 2, hx, "▌", cor("sinal"))
         dl = data_longa(d.data)
         escrever(scr, 2, hx + 2, dl, cor("texto") | curses.A_BOLD)
-        num = f"/ ENTRADA #{d.id:04d}" if d.id is not None else "/ NOVA ENTRADA"
+        num = f"/ ENTRY #{d.id:04d}" if d.id is not None else "/ NEW ENTRY"
         escrever(scr, 2, hx + 3 + len(dl), num, cor("apagado"))
         hoje = date.today().isoformat()
         if d.data != hoje:
-            marca = "◂ RETROATIVA" if d.data < hoje else "▸ FUTURA"
+            marca = "◂ BACKDATED" if d.data < hoje else "▸ FUTURE"
             escrever(scr, 2, hx + hl - len(marca), marca, cor("aviso") | curses.A_BOLD)
         # linha 3: o que o servidor vai extrair
         x, lim = hx + 2, hx + hl
         g = entidades(self.L)
         if not any(g.values()):
-            escrever(scr, 3, x, "@pessoa  ~mencionada  !lugar  #tag  métrica:5  [x] hábito", cor("linha"))
+            escrever(scr, 3, x, "@person  ~mentioned  !place  #tag  metric:5  [x] habit", cor("linha"))
         for tipo in ("pessoa", "lugar", "tag") + (() if com_painel else ("metrica",)):
             for item in g[tipo]:
                 if x + len(item) > lim - 4:
@@ -1492,7 +1486,7 @@ class Editor:
         chars = sum(len(l) for l in self.L)
         ppm, faisca = self.velocidade()
         rot, c = self.rotulo_estado()
-        campos = [("PALAVRAS", f"{n:05d}"), ("CHARS", f"{chars:06d}"), ("VEL", f"{faisca} {ppm:03d}PPM")]
+        campos = [("WORDS", f"{n:05d}"), ("CHARS", f"{chars:06d}"), ("SPEED", f"{faisca} {ppm:03d}WPM")]
         x = hx
         for nome, val in campos:
             escrever(scr, h - 2, x, nome, cor("apagado"))
@@ -1503,14 +1497,14 @@ class Editor:
         if self.aviso and time.monotonic() - self.t_aviso < 5:
             escrever(scr, h - 1, hx, self.aviso, cor(self.c_aviso))
         elif self.foco_painel and self.escolhendo:
-            teclas(scr, h - 1, hx, (("↑↓", "métrica"), ("espaço", "mostra/esconde"), ("J K", "move"),
-                                    ("r", "padrão do site"), ("ESC", "voltar")))
+            teclas(scr, h - 1, hx, (("↑↓", "metric"), ("space", "show/hide"), ("J K", "move"),
+                                    ("r", "site default"), ("ESC", "back")))
         elif self.foco_painel:
-            teclas(scr, h - 1, hx, (("↑↓", "métrica"), ("←→", "ajustar"), ("0-9", "nota"), ("⏎", "digitar"),
-                                    ("⌫", "apagar"), ("a", "escolher"), ("x", "esconder"), ("ESC", "texto")))
+            teclas(scr, h - 1, hx, (("↑↓", "metric"), ("←→", "adjust"), ("0-9", "rating"), ("⏎", "type"),
+                                    ("⌫", "delete"), ("a", "choose"), ("x", "hide"), ("ESC", "text")))
         else:
-            teclas(scr, h - 1, hx, (("^S", "gravar"), ("^D", "data"), ("^O", "dias"), ("^E", "entradas"),
-                                    ("^Z ^Y", "desfaz/refaz"), ("^Q", "sair")) + ((("^P", "métricas"),) if com_painel else ()))
+            teclas(scr, h - 1, hx, (("^S", "save"), ("^D", "date"), ("^O", "days"), ("^E", "entries"),
+                                    ("^Z ^Y", "undo/redo"), ("^Q", "quit")) + ((("^P", "metrics"),) if com_painel else ()))
 
         li, s, e = vis[r]
         if self.foco_painel:
@@ -1662,15 +1656,15 @@ def abertura(scr):
     scr.timeout(0)
     try:
         n = api("GET", "/api/entries?limit=1", timeout=2)["total"]
-        servidor, c_serv = f"{URL.split('//')[-1]} · {n} entradas", "dado"
+        servidor, c_serv = f"{URL.split('//')[-1]} · {n} entries", "dado"
     except ErroAPI:
         servidor, c_serv = f"{URL.split('//')[-1]} · OFFLINE", "erro"
     nr = len(listar_rascunhos())
     log = [
-        ("três núcleos", "▲ sincronizados", "sinal"),
-        ("servidor", servidor, c_serv),
-        ("marcações", None, None),
-        ("rascunhos", f"{nr} pendente{'s' if nr != 1 else ''}" if nr else "nenhum", "aviso" if nr else "apagado"),
+        ("three cores", "▲ in sync", "sinal"),
+        ("server", servidor, c_serv),
+        ("markup", None, None),
+        ("drafts", f"{nr} pending" if nr else "none", "aviso" if nr else "apagado"),
         ("cogito ∴", "sum", "dado"),
     ]
     nome = letreiro("COGITO")
@@ -1730,7 +1724,7 @@ def abertura(scr):
         py = y + (LOGO_A + 3 if com_logo else 12)
         p = max(0.0, min(1.0, (q - 10) / 52))
         cheio = int(p * 30)
-        escrever(scr, py, bx, "INICIALIZANDO", cor("apagado"))
+        escrever(scr, py, bx, "INITIALIZING", cor("apagado"))
         escrever(scr, py, bx + 14, "▮" * cheio + "▯" * (30 - cheio), cor("sinal"))
         escrever(scr, py, bx + 46, f"{int(p * 100):3d}%", cor("sinal") | B)
         for k, (rot, val, c) in enumerate(log):
@@ -1746,7 +1740,7 @@ def abertura(scr):
         if q >= 66:
             escrever(scr, py + 8, bx, f"T+ {carimbo()}", cor("apagado"))
             if (q // 3) % 2 == 0:
-                escrever(scr, py + 8, bx + 42, "PRONTO ▶", cor("dado") | B)
+                escrever(scr, py + 8, bx + 42, "READY ▶", cor("dado") | B)
         scr.refresh()
         espera = t0 + (q + 1) * 0.04 - time.monotonic()
         if espera > 0:
@@ -1755,9 +1749,101 @@ def abertura(scr):
             break
 
 
+def tela_senha(scr, estado):
+    """Tela de desbloqueio, no estilo da abertura. Tentativas sem limite: errar só custa ~1 s no servidor,
+    nada é apagado. Devolve None se desbloqueou, ou o motivo de sair."""
+    B = curses.A_BOLD
+    nome = letreiro("COGITO")
+    ln = len(nome[0])
+    tr, ce = marca([1, 1, 1], True)
+    texto, erro, erradas, ocupado = [], None, 0, False
+    host = URL.split("//")[-1]
+    scr.timeout(-1)
+
+    def desenhar():
+        h, w = scr.getmaxyx()
+        scr.erase()
+        com_logo = h >= 24 and w >= LOGO_L + 4 + ln + 2
+        lb = LOGO_L + 4 if com_logo else 0
+        bx = max(0, (w - max(lb + max(31, ln), 52)) // 2)
+        y = max(0, h // 2 - (11 if com_logo else 9))
+        tx, ty = bx + lb, y + (1 if com_logo else 0)
+        if com_logo:
+            for i, l in enumerate(tr):
+                for j, ch in enumerate(l):
+                    if ch != " ":
+                        escrever(scr, y + i, bx + j, ch, cor("sinal") | B)
+            for i, l in enumerate(ce):
+                for j, ch in enumerate(l):
+                    if ch != " ":
+                        escrever(scr, y + i, bx + j, ch, cor("erro" if erro else "sinal") | B)
+        escrever(scr, ty, tx, "A   U   T   O", cor("texto"))
+        for i, linha in enumerate(nome):
+            escrever(scr, ty + 2 + i, tx, linha, cor("sinal") | B)
+        escrever(scr, ty + 8, tx, "施錠中", cor("apagado"))
+        escrever(scr, ty + 8, tx + 7, "/ ARCHIVE LOCKED", cor("apagado"))
+        escrever(scr, ty + 9, tx, "━" * ln, cor("sinal"))
+
+        py = y + (LOGO_A + 3 if com_logo else 12)
+        escrever(scr, py, bx, "› server ".ljust(24, "."), cor("apagado"))
+        escrever(scr, py, bx + 25, f"{host} · {'LOCKED' if estado else 'OFFLINE'}", cor("aviso" if estado else "erro"))
+        escrever(scr, py + 1, bx, "› cipher ".ljust(24, "."), cor("apagado"))
+        escrever(scr, py + 1, bx + 25, "SQLCipher 4 · AES-256" if estado else "checked against your last unlock", cor("dado"))
+
+        larg = 44
+        escrever(scr, py + 3, bx, "▶ PASSWORD", cor("sinal") | B)
+        escrever(scr, py + 4, bx, "┌" + "─" * larg + "┐", cor("sinal"))
+        escrever(scr, py + 5, bx, "│" + " " * larg + "│", cor("sinal"))
+        escrever(scr, py + 6, bx, "└" + "─" * larg + "┘", cor("sinal"))
+        pontos_ = ("●" * len(texto))[-(larg - 2):]
+        escrever(scr, py + 5, bx + 2, pontos_, cor("texto") | B)
+        if ocupado:
+            escrever(scr, py + 8, bx, "◌ CHECKING…", cor("aviso") | B)
+        elif erro:
+            escrever(scr, py + 8, bx, f"✕ {erro}", cor("erro") | B)
+        teclas(scr, py + 10, bx, [("enter", "unlock"), ("^U", "clear"), ("esc", "quit")])
+        if ocupado:
+            curses.curs_set(0)
+        else:
+            curses.curs_set(1)
+            scr.move(min(h - 1, py + 5), min(w - 1, bx + 2 + len(pontos_)))
+        scr.refresh()
+
+    while True:
+        desenhar()
+        try:
+            k = scr.get_wch()
+        except curses.error:
+            continue
+        if k in ("\x1b", "\x11", "\x03"):
+            return "cancelled"
+        if k in ("\n", "\r", curses.KEY_ENTER):
+            if not texto:
+                continue
+            ocupado = True
+            desenhar()
+            r = tentar_senha(estado, "".join(texto))
+            ocupado = False
+            texto.clear()
+            if r == "ok":
+                curses.curs_set(0)
+                return None
+            if r != "errada":
+                return r
+            erradas += 1
+            erro = "WRONG PASSWORD" + (f" · {erradas} tries" if erradas > 1 else "")
+        elif k in ("\x7f", "\b", curses.KEY_BACKSPACE):
+            if texto:
+                texto.pop()
+        elif k == "\x15":
+            texto.clear()
+        elif isinstance(k, str) and k.isprintable():
+            texto.append(k)
+
+
 # ── arquivo: entradas e dias ─────────────────────────────────────────────────
-MESES_LONGOS = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO",
-                "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"]
+MESES_LONGOS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+                "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"]
 
 
 class Arquivo:
@@ -1861,10 +1947,10 @@ class Arquivo:
         if tipo == "dia":
             return doc_do_dia(x[0])
         if tipo == "rascunho":
-            return x, "rascunho pendente: ^S envia, ^Z não desfaz o que já estava nele"
+            return x, "pending draft: ^S sends it, ^Z does not undo what was already in it"
         r = rascunho_de(id=x["id"])
         if r:
-            return r, "esta entrada tinha um rascunho pendente: aberto no lugar dela"
+            return r, "this entry had a pending draft: opened instead of it"
         try:
             return Doc.de_entrada(api("GET", f"/api/entries/{x['id']}")), ""
         except ErroAPI as e:
@@ -1882,31 +1968,31 @@ class Arquivo:
         curses.curs_set(0)
         dias = self.modo == "dias"
         if dias and self.dias is not None:
-            barra_topo(scr, x0, larg, f"{len(self.dias):03d} DIAS ESCRITOS")
+            barra_topo(scr, x0, larg, f"{len(self.dias):03d} DAYS WRITTEN")
         else:
-            barra_topo(scr, x0, larg, f"{self.total:03d} ENTRADAS")
+            barra_topo(scr, x0, larg, f"{self.total:03d} ENTRIES")
         # abas
         x = x0
-        for m, rot in (("dias", "DIAS"), ("entradas", "ENTRADAS")):
+        for m, rot in (("dias", "DAYS"), ("entradas", "ENTRIES")):
             ativo = m == self.modo
             escrever(scr, 2, x, "▌" if ativo else " ", cor("sinal"))
             escrever(scr, 2, x + 2, rot, cor("texto") | curses.A_BOLD if ativo else cor("linha") | curses.A_BOLD)
             x += len(rot) + 4
         if dias:
             seq = self.sequencia()
-            escrever(scr, 2, x + 1, "● escrito  ◌ rascunho  · vazio", cor("apagado"))
+            escrever(scr, 2, x + 1, "● written  ◌ draft  · empty", cor("apagado"))
             if seq:
-                s = f"SEQUÊNCIA {seq} DIA{'S' if seq != 1 else ''}"
+                s = f"STREAK {seq} DAY{'S' if seq != 1 else ''}"
                 escrever(scr, 2, x0 + larg - len(s), s, cor("dado") | curses.A_BOLD)
         else:
-            sub = f"// busca: {self.q}" if self.q else f"// {URL.split('//')[-1]}"
+            sub = f"// search: {self.q}" if self.q else f"// {URL.split('//')[-1]}"
             escrever(scr, 2, x + 1, sub, cor("aviso") if self.q else cor("apagado"))
         regua(scr, 3, x0, larg)
         if dias:
             met = (DEFS.get(self.chave, {}).get("label") or self.chave or "").upper()[:9]
-            cab = f"     {'DATA':<12}{'DIA':<5}{'TÍTULO':<{larg - 50}}{met:<10}{'PALAVRAS':>9}{'PESSOAS':>9}"
+            cab = f"     {'DATE':<12}{'DAY':<5}{'TITLE':<{larg - 50}}{met:<10}{'WORDS':>9}{'PEOPLE':>9}"
         else:
-            cab = f"  {'ID':<6}{'DATA':<12}{'DIA':<5}{'TÍTULO':<{tl}}{'PALAVRAS':>9}{'PESSOAS':>9}"
+            cab = f"  {'ID':<6}{'DATE':<12}{'DAY':<5}{'TITLE':<{tl}}{'WORDS':>9}{'PEOPLE':>9}"
         escrever(scr, 4, x0, cab, cor("apagado"))
 
         vis_h = max(1, h - 9)
@@ -1919,7 +2005,7 @@ class Arquivo:
             if tipo == "mes":
                 ano, m, esc, tot, vals = x
                 rot = f"━━ {MESES_LONGOS[m - 1]} {ano} "
-                fim = f" {esc:02d}/{tot:02d} DIAS"
+                fim = f" {esc:02d}/{tot:02d} DAYS"
                 if vals:
                     media = sum(vals) / len(vals)
                     txt = f" {self.chave} ø{media:.1f} "
@@ -1932,25 +2018,25 @@ class Arquivo:
                 continue
             escrever(scr, y, x0, "▶ " if foco else "  ", cor("sinal") | curses.A_BOLD)
             if tipo == "nova":
-                escrever(scr, y, x0 + 2, f"+ NOVA ENTRADA · {data_longa(date.today().isoformat())}", cor("sinal") | curses.A_BOLD)
+                escrever(scr, y, x0 + 2, f"+ NEW ENTRY · {data_longa(date.today().isoformat())}", cor("sinal") | curses.A_BOLD)
             elif tipo == "dia":
                 self.linha_dia(y, x0, larg, tl, x, foco)
             else:
                 self.linha_entrada(y, x0, larg, tl, tipo, x, foco)
 
         if not linhas[1:] and not self.erro:
-            escrever(scr, 7, x0 + 2, "nada encontrado" if self.q else "nenhuma entrada ainda", cor("apagado"))
+            escrever(scr, 7, x0 + 2, "nothing found" if self.q else "no entries yet", cor("apagado"))
         regua(scr, h - 3, x0, larg)
         if self.erro:
-            escrever(scr, h - 2, x0, f"✕ {self.erro}  ·  R tenta de novo", cor("erro") | curses.A_BOLD)
+            escrever(scr, h - 2, x0, f"✕ {self.erro}  ·  R retries", cor("erro") | curses.A_BOLD)
         else:
-            pares = [("↑↓", "navegar"), ("⏎", "abrir"), ("←→", "dias/entradas"),
-                     ("N", "nova"), ("D", "outra data"), ("/", "buscar")]
+            pares = [("↑↓", "move"), ("⏎", "open"), ("←→", "days/entries"),
+                     ("N", "new"), ("D", "other date"), ("/", "search")]
             if self.q and not dias:
-                pares.append(("ESC", "limpar busca"))
+                pares.append(("ESC", "clear search"))
             if any(t == "rascunho" for t, _ in linhas):
-                pares.append(("X", "descartar"))
-            pares += [("R", "recarregar"), ("Q", "sair")]
+                pares.append(("X", "discard"))
+            pares += [("R", "reload"), ("Q", "quit")]
             teclas(scr, h - 2, x0, pares)
         scr.refresh()
 
@@ -1971,7 +2057,7 @@ class Arquivo:
         if es:
             e = max(es, key=lambda e: e["id"])
             t, cabec = titulo_de(e["body"])
-            escrever(scr, y, x0 + 22, (t or "(vazia)")[: larg - 51], cor("texto") | (curses.A_BOLD if cabec or foco else 0))
+            escrever(scr, y, x0 + 22, (t or "(empty)")[: larg - 51], cor("texto") | (curses.A_BOLD if cabec or foco else 0))
             v = self.met.get(iso, {}).get(self.chave) if self.chave else None
             if v is not None:
                 c = desenhar_barra(scr, y, x0 + larg - 28, self.chave, v, *self.escala, 5) if not contagem(self.chave) else None
@@ -1985,14 +2071,14 @@ class Arquivo:
             fim = f"{sum(len(e_['body'].split()) for e_ in es):>9}{('@' + str(pessoas)) if pessoas else '·':>9}"
             escrever(scr, y, x0 + larg - len(fim), fim, cor("sinal") if foco else cor("apagado"))
         else:
-            vazio = "rascunho pendente" if rasc else ("hoje · ainda em branco" if hoje else "—")
+            vazio = "pending draft" if rasc else ("today · still blank" if hoje else "—")
             escrever(scr, y, x0 + 22, vazio, cor("aviso") if rasc else cor("apagado") if foco or hoje else cor("linha"))
 
     def linha_entrada(self, y, x0, larg, tl, tipo, x, foco):
         scr = self.scr
         if tipo == "rascunho":
             data, corpo, c = x.data, x.corpo, cor("aviso")
-            escrever(scr, y, x0 + 2, "◌ RASC", c | curses.A_BOLD)
+            escrever(scr, y, x0 + 2, "◌ DRFT", c | curses.A_BOLD)
             pessoas = len(entidades(x.linhas)["pessoa"])
         else:
             data, corpo, c = x["date"], x["body"], cor("apagado")
@@ -2002,7 +2088,7 @@ class Arquivo:
         escrever(scr, y, x0 + 8, f"{d:%Y.%m.%d}", cor("texto") if foco else c)
         escrever(scr, y, x0 + 20, DIAS[d.weekday()], cor("sinal") if d.weekday() >= 5 else cor("apagado"))
         t, cabec = titulo_de(corpo)
-        t = (t or "(vazia)")[: tl - 2]
+        t = (t or "(empty)")[: tl - 2]
         escrever(scr, y, x0 + 25, t, cor("texto") | curses.A_BOLD if cabec or foco else cor("apagado"))
         fim = f"{len(corpo.split()):>9}{('@' + str(pessoas)) if pessoas else '·':>9}"
         escrever(scr, y, x0 + larg - len(fim), fim, cor("sinal") if foco else cor("apagado"))
@@ -2053,7 +2139,7 @@ class Arquivo:
             elif k in ("r", "R"):
                 self.carregar()
             elif k == "/":
-                q = perguntar(scr, "buscar", self.q)
+                q = perguntar(scr, "search", self.q)
                 if q is not None:
                     self.q = q
                     self.trocar("entradas")
@@ -2061,14 +2147,14 @@ class Arquivo:
                 hoje = date.today().isoformat()
                 return rascunho_de(data=hoje) or Doc(hoje), ""
             elif k in ("d", "D"):
-                s = perguntar(scr, "data", "ontem")
+                s = perguntar(scr, "date", "yesterday")
                 iso = ler_data(s) if s else None
                 if iso:
                     return Doc(iso), ""
                 if s:
-                    self.erro = f"data não entendida: {s}"
+                    self.erro = f"date not understood: {s}"
             elif k in ("x", "X") and tipo == "rascunho":
-                if (perguntar(scr, "descartar este rascunho? s/n") or "").lower().startswith("s"):
+                if (perguntar(scr, "discard this draft? y/n") or "").lower().startswith("y"):
                     x.descartar_rascunho()
                     self.carregar()
             elif k in ("\n", "\r", curses.KEY_ENTER) and tipo in ("dia", "rascunho", "entrada"):
@@ -2077,10 +2163,13 @@ class Arquivo:
                     return r
 
 
-def principal(scr, alvo, modo, rapido):
+def principal(scr, alvo, modo, rapido, estado):
     curses.raw()  # ^S ^Q ^Z ^O chegam ao editor
     scr.keypad(True)
     iniciar_cores()
+    erro = tela_senha(scr, estado)
+    if erro:
+        return erro
     carregar_defs()
     if not rapido:
         abertura(scr)
@@ -2104,32 +2193,34 @@ if __name__ == "__main__":
     if any(a in ("-h", "--help") for a in args):
         print(__doc__)
         sys.exit()
-    rapido = bool(os.environ.get("AUTOCOGITO_RAPIDO"))
-    for f in ("-q", "--rapido"):
+    rapido = bool(os.environ.get("AUTOCOGITO_QUICK") or os.environ.get("AUTOCOGITO_RAPIDO"))
+    for f in ("-q", "--quick", "--rapido"):
         while f in args:
             args.remove(f)
             rapido = True
     alvo, modo = None, None
-    if args and args[0] in ("-a", "--arquivo", "arquivo", "-e", "entradas"):
+    if args and args[0] in ("-a", "--archive", "archive", "-e", "entries", "--arquivo", "arquivo", "entradas"):
         modo = "entradas"
-    elif args and args[0] in ("-d", "--dias", "dias"):
+    elif args and args[0] in ("-d", "--days", "days", "--dias", "dias"):
         modo = "dias"
     else:
         alvo = ler_data(" ".join(args)) if args else date.today().isoformat()
         if not alvo:
-            sys.exit(f"cogito: data não entendida: {' '.join(args)}  (AAAA-MM-DD, DD/MM, ontem, -3)")
-    erro = desbloquear()
+            sys.exit(f"cogito: date not understood: {' '.join(args)}  (YYYY-MM-DD, DD/MM, yesterday, -3)")
+    estado, erro = estado_cofre()
     if erro:
         sys.exit(f"cogito: {erro}")
     try:
-        curses.wrapper(principal, alvo, modo, rapido)
+        erro = curses.wrapper(principal, alvo, modo, rapido, estado)
     except KeyboardInterrupt:
         pass
     finally:
         trancar()
+    if erro:
+        sys.exit(f"cogito: {erro}")
     if n := rascunhos_ilegiveis():
-        print(f"cogito: {n} rascunho{'s' if n != 1 else ''} cifrado{'s' if n != 1 else ''} com uma senha anterior ficou de lado em {curto(RASCUNHOS)}",
+        print(f"cogito: {n} draft{'s' if n != 1 else ''} encrypted with an earlier password left aside in {curto(RASCUNHOS)}",
               file=sys.stderr)
     for d in listar_rascunhos():
-        print(f"cogito: {data_longa(d.data).lower()} ainda não foi para o site · rascunho em {curto(d.rascunho)}",
+        print(f"cogito: {data_longa(d.data).lower()} has not reached the site yet · draft in {curto(d.rascunho)}",
               file=sys.stderr)
