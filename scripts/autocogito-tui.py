@@ -12,6 +12,8 @@ Uso:
   -q                   pula a animação de abertura (ou AUTOCOGITO_RAPIDO=1)
 
 No editor: ^S grava · ^D muda a data · ^P ajusta as métricas com as setas · ^O lista de dias · ^E lista de entradas · ^Z/^Y desfaz/refaz · ^Q sai.
+Ao lado do texto (98+ colunas): métricas, e pessoas e lugares com presença nos
+últimos 14 dias, total de dias e há quanto tempo foi a vez anterior.
 Grava sozinho a cada pausa. Se o servidor não responder, o texto fica num
 rascunho em ~/.local/share/autocogito/rascunhos e é reenviado quando você
 abrir a entrada de novo.
@@ -19,6 +21,7 @@ abrir a entrada de novo.
 Sem dependências: só Python 3 e curses.
 """
 import curses
+import difflib
 import json
 import locale
 import math
@@ -400,6 +403,37 @@ def desenhar_barra(scr, y, x, key, v, lo, hi, n):
     return c
 
 
+# ── pessoas e lugares ────────────────────────────────────────────────────────
+DIAS_PRESENCA = 14  # dias na faixa de presença de cada pessoa/lugar
+
+
+def presencas(linhas):
+    """Pessoas e lugares do texto, na ordem em que aparecem: (tipo, chave, nome, visto).
+    visto: algum @Nome (você esteve com a pessoa); só ~Nome é mencionada. Lugares contam como vistos."""
+    out = {}
+    for l in linhas:
+        for tipo, _, _, bruto in tokens(l):
+            if tipo not in ("pessoa", "lugar"):
+                continue
+            nome = bruto[1:].rstrip("-_")
+            chave = (tipo, nome.lower())
+            visto = bruto[0] != "~"
+            if chave in out:
+                out[chave][3] = out[chave][3] or visto
+            else:
+                out[chave] = [tipo, chave[1], re.sub(r"[-_]+", " ", nome), visto]
+    return [tuple(v) for v in out.values()]
+
+
+def carregar_entidades():
+    """{"pessoa": {chave: {name, days: [[id, data, visto], …]}}, "lugar": {…}} ou None sem servidor."""
+    try:
+        r = api("GET", "/api/entities", timeout=2)
+    except ErroAPI:
+        return None
+    return {"pessoa": r.get("people", {}), "lugar": r.get("places", {})}
+
+
 # ── documento ────────────────────────────────────────────────────────────────
 class Doc:
     """Uma entrada do diário. `gravado`/`data_gravada` são o que o servidor tem (None: nada ainda)."""
@@ -611,6 +645,7 @@ class Editor:
         self.hist_data, self.hist = None, {}
         self.foco_painel, self.sel_met, self.lista_painel = False, None, []
         self.com_painel = False
+        self.ents = None  # pessoas e lugares do servidor (carregado na primeira vez que o painel aparece)
         if aviso:
             self.avisar(aviso, "aviso")
 
@@ -939,6 +974,70 @@ class Editor:
             y += 1
         if not chaves and not textos:
             escrever(scr, y0 + 2, px, "escreva mood:7 sleep:8h…", cor("linha") | curses.A_BOLD)
+            y = y0 + 3
+        self.painel_gente(px, y + 1, y0 + altura - 1)
+
+    def painel_gente(self, px, y, fim):
+        """Pessoas e lugares do texto: presença nos últimos dias, quantos dias no total e há quanto tempo
+        foi a vez anterior; nome que o diário não conhece vira "nova", com o parecido mais próximo."""
+        scr = self.scr
+        itens = presencas(self.L)
+        if not itens or y + 2 > fim:
+            return
+        if self.ents is None:
+            self.ents = carregar_entidades() or {}
+        escrever(scr, y, px, "PESSOAS · LUGARES", cor("texto") | curses.A_BOLD)
+        rot = f"{DIAS_PRESENCA} DIAS ▸"
+        escrever(scr, y, px + PAINEL - len(rot), rot, cor("apagado"))
+        y += 2
+        hoje = self.doc.data
+        dias = [(date.fromisoformat(hoje) - timedelta(days=i)).isoformat() for i in range(DIAS_PRESENCA - 1, -1, -1)]
+        for tipo, chave, nome, visto in itens:
+            if y >= fim:
+                escrever(scr, y - 1, px + PAINEL - 1, "…", cor("apagado"))
+                break
+            base = self.ents.get(tipo)
+            reg = (base or {}).get(chave)
+            # outras entradas (esta fica de fora: o que está no texto agora é o que vale)
+            outros = {}
+            for id_, d, v in (reg or {}).get("days", []):
+                if id_ != self.doc.id:
+                    outros[d] = outros.get(d, 0) or v
+            c = COR_TOKEN[tipo]
+            sigilo = "!" if tipo == "lugar" else "@" if visto else "~"
+            escrever(scr, y, px, sigilo, cor(c) | curses.A_BOLD)
+            escrever(scr, y, px + 1, nome[:8], cor(c) if visto else cor("apagado"))
+            for i, d in enumerate(dias):
+                if d == hoje:
+                    ch, attr = ("●" if visto else "○"), cor(c) | curses.A_BOLD
+                elif d in outros:
+                    ch, attr = ("●" if outros[d] else "○"), cor(c)
+                else:
+                    ch, attr = "·", cor("linha") | curses.A_BOLD
+                escrever(scr, y, px + 10 + i, ch, attr)
+            if base is None:  # servidor fora: só a faixa de hoje
+                info, ci = "", "apagado"
+            elif not outros:
+                info, ci = "nova", "aviso"
+            else:
+                n = len(outros) + (hoje not in outros)
+                antes = [d for d in outros if d <= hoje]
+                if not antes:
+                    gap, ci = "1ª", "aviso"
+                else:
+                    g = (date.fromisoformat(hoje) - date.fromisoformat(max(antes))).days
+                    gap = "hoje" if g == 0 else f"{g}d"
+                    ci = "aviso" if g >= 30 else "apagado"
+                info = f"{n}× {gap}"
+            escrever(scr, y, px + PAINEL - len(info), info, cor(ci) | (curses.A_BOLD if ci == "aviso" else 0))
+            y += 1
+            if info == "nova" and y < fim:
+                conhecidos = [k for k, r in base.items() if k != chave and any(x[0] != self.doc.id for x in r["days"])]
+                parecido = difflib.get_close_matches(chave, conhecidos, n=1, cutoff=0.75)
+                if parecido:
+                    dica = f"  ≈ {sigilo}{base[parecido[0]]['name'].replace(' ', '-')}?"
+                    escrever(scr, y, px, dica[:PAINEL], cor("apagado") | curses.A_ITALIC)
+                    y += 1
 
     # ajuste de métricas pelo painel
     def mudar_metrica(self, k, v):

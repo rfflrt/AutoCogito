@@ -304,6 +304,24 @@ export function placeDetail(key: string) {
   return { ...summary, monthly, people, tags, mood: moodWith("entry_places", "place_id", p.id), overallMood: overallMood() };
 }
 
+/** Every day each person/place appears on, per entry (the terminal client leaves out the entry it is editing).
+ *  seen: 1 for @Name that day, 0 if only ~mentioned. Places are always 1. */
+export function entityDays() {
+  const d = db();
+  const rows = (sql: string) => d.prepare(sql).all() as { key: string; name: string; id: number; date: string; seen: number }[];
+  const group = (r: ReturnType<typeof rows>) => {
+    const out: Record<string, { name: string; days: [number, string, number][] }> = {};
+    for (const x of r) (out[x.key] ??= { name: x.name, days: [] }).days.push([x.id, x.date, x.seen]);
+    return out;
+  };
+  return {
+    people: group(rows(`SELECT p.key, p.name, e.id, e.date, ep.seen FROM entry_people ep JOIN people p ON p.id=ep.person_id
+      JOIN entries e ON e.id=ep.entry_id ORDER BY e.date`)),
+    places: group(rows(`SELECT p.key, p.name, e.id, e.date, 1 seen FROM entry_places ep JOIN places p ON p.id=ep.place_id
+      JOIN entries e ON e.id=ep.entry_id ORDER BY e.date`)),
+  };
+}
+
 /* --------------------------------------------------------------- metrics */
 
 export function metricDefs(): MetricDef[] {

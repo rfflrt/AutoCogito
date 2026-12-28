@@ -170,6 +170,9 @@ yellow or red against the target and direction you set in Settings, and pinned m
 `^P` focuses the panel: `↑`/`↓` pick a metric (its scale, target and step show under it), `←`/`→` step it,
 `0`–`9` set a rating (`0` = 10), `⏎` types a value, `⌫` clears it, `ESC` returns to the text. Changes are written
 into the text the same way the site's controls do (replace the last `key:value`, or append to the trailing data line).
+Below the metrics, PEOPLE · PLACES lists everyone and everywhere the text mentions: the last 14 days as a strip
+(`●` with them, `○` only mentioned), how many days in total and how long since the previous time (amber after
+30 days). A name the diary doesn't know yet shows `nova`, with the closest known name under it if it looks like a typo.
 The day list shows the first pinned metric per day and its monthly average.
 
 It saves on every pause. If the server is down, or the entry was changed on the site in the meantime,

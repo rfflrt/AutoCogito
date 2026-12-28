@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { renameEntity } from "@/lib/repo";
+import { entityDays, renameEntity } from "@/lib/repo";
+
+/** People and places with the days (and entries) they appear on: cues for the terminal client. */
+export async function GET() {
+  return NextResponse.json(entityDays());
+}
 
 /** Rename a person or place, or merge it into an existing one. */
 export async function POST(req: Request) {
