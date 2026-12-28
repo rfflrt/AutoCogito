@@ -1189,23 +1189,62 @@ def marca(progresso, losango):
     return tracos, centro
 
 
-GLIFOS = {  # 5 linhas de pixels, desenhadas em meios-blocos (3 linhas de texto)
-    "C": [".###", "#...", "#...", "#...", ".###"],
-    "O": [".##.", "#..#", "#..#", "#..#", ".##."],
-    "G": [".###", "#...", "#.##", "#..#", ".###"],
-    "I": ["###", ".#.", ".#.", ".#.", "###"],
-    "T": ["###", ".#.", ".#.", ".#.", ".#."],
+# O nome em blocos de quartos (2×2 pixels por célula): cada letra é geometria (contorno de retângulo
+# arredondado, barras), rasterizada com supersampling, para curvas lisas em vez de pixels grossos.
+QUARTOS = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█"
+NOME_A = 5                       # linhas de texto
+_H, _E, _W, _R = NOME_A * 2.0, 1.5, 6.0, 2.8  # altura, traço, largura, raio (1 unidade = 1 coluna = ½ linha)
+
+
+def _caixa(x, y, x0, y0, x1, y1, r):
+    """Distância com sinal até um retângulo arredondado."""
+    qx = abs(x - (x0 + x1) / 2) - ((x1 - x0) / 2 - r)
+    qy = abs(y - (y0 + y1) / 2) - ((y1 - y0) / 2 - r)
+    return math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
+
+
+def _anel(x, y):
+    h = _E / 2
+    return abs(_caixa(x, y, h, h, _W - h, _H - h, _R)) <= h
+
+
+def _ret(x, y, x0, y0, x1, y1):
+    return x0 <= x <= x1 and y0 <= y <= y1
+
+
+LETRAS = {  # letra: (largura, teste do ponto)
+    "C": (_W, lambda x, y: _anel(x, y) and not (x > _W * .55 and _H * .3 < y < _H * .7)),
+    "O": (_W, _anel),
+    "G": (_W, lambda x, y: (_anel(x, y) and not (x > _W * .55 and _H * .28 < y < _H * .5))
+          or _ret(x, y, _W * .5, _H * .5 - _E / 2, _W, _H * .5 + _E / 2)
+          or _ret(x, y, _W - _E, _H * .5, _W, _H - _R)),
+    "I": (2 + _E, lambda x, y: _ret(x, y, 1, 0, 1 + _E, _H)),
+    "T": (_W - .5, lambda x, y: _ret(x, y, 0, 0, _W - .5, _E) or _ret(x, y, (_W - .5 - _E) / 2, 0, (_W - .5 + _E) / 2, _H)),
 }
 
 
-def letreiro(texto):
-    px = [""] * 5
-    for i, ch in enumerate(texto):
-        for r in range(5):
-            px[r] += ("." if i else "") + GLIFOS[ch][r]
-    px.append("." * len(px[0]))
-    meio = {("#", "#"): "█", ("#", "."): "▀", (".", "#"): "▄"}
-    return ["".join(meio.get(par, " ") for par in zip(px[2 * i], px[2 * i + 1])) for i in range(3)]
+def letreiro(texto, ss=4):
+    pos, x = [], 0
+    for ch in texto:  # cada letra começa numa coluna inteira, para todas saírem iguais
+        pos.append((x, *LETRAS[ch]))
+        x = math.ceil(x + LETRAS[ch][0] + 1)
+    larg = x - 1
+    linhas = []
+    for r in range(NOME_A):
+        linha = ""
+        for c in range(larg):
+            v = 0
+            for k, (dx, dy) in enumerate(((0, 0), (1, 0), (0, 1), (1, 1))):
+                n = 0
+                for sx in range(ss):
+                    for sy in range(ss):
+                        px, py = c + (dx + (sx + .5) / ss) / 2, r * 2 + dy + (sy + .5) / ss
+                        n += any(x0 <= px <= x0 + lw and f(px - x0, py) for x0, lw, f in pos)
+                if 2 * n >= ss * ss:
+                    v |= 1 << k
+            linha += QUARTOS[v]
+        linhas.append(linha)
+    return linhas
 
 
 def abertura(scr):
@@ -1240,10 +1279,10 @@ def abertura(scr):
 
     for q in range(quadros + 1):
         h, w = scr.getmaxyx()
-        com_logo = h >= 24 and w >= 60
+        com_logo = h >= 24 and w >= LOGO_L + 4 + ln + 2
         lb = LOGO_L + 4 if com_logo else 0
-        bx = max(0, (w - max(lb + 31, 52)) // 2)
-        y = max(0, h // 2 - (11 if com_logo else 8))
+        bx = max(0, (w - max(lb + max(31, ln), 52)) // 2)
+        y = max(0, h // 2 - (11 if com_logo else 10))
         tx, ty = bx + lb, y + (1 if com_logo else 0)
         scr.erase()
 
@@ -1269,18 +1308,18 @@ def abertura(scr):
                 for j, ch in enumerate(linha):
                     if ch == " ":
                         continue
-                    fixa = q >= 26 + j * 0.6
+                    fixa = q >= 26 + j * 0.4
                     escrever(scr, ty + 2 + i, tx + j, ch if fixa else random.choice("░▒▓"),
                              cor("sinal") | (B if fixa else curses.A_DIM))
         if q >= 42:
-            escrever(scr, ty + 6, tx, "私的記録", cor("apagado"))
-            escrever(scr, ty + 6, tx + 9, "/ PRIVATE LOG", cor("apagado"))
-            escrever(scr, ty + 7, tx, "━" * int(min(1.0, (q - 42) / 8) * ln), cor("sinal"))
+            escrever(scr, ty + 8, tx, "私的記録", cor("apagado"))
+            escrever(scr, ty + 8, tx + 9, "/ PRIVATE LOG", cor("apagado"))
+            escrever(scr, ty + 9, tx, "━" * int(min(1.0, (q - 42) / 8) * ln), cor("sinal"))
         if q >= 50:
-            escrever(scr, ty + 8, tx, "personal instrumentality system", cor("linha") | B)
+            escrever(scr, ty + 10, tx, "personal instrumentality system", cor("linha") | B)
 
         # 3) barra e log de boot
-        py = y + (LOGO_A + 3 if com_logo else 11)
+        py = y + (LOGO_A + 3 if com_logo else 12)
         p = max(0.0, min(1.0, (q - 10) / 52))
         cheio = int(p * 30)
         escrever(scr, py, bx, "INICIALIZANDO", cor("apagado"))
